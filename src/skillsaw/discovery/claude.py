@@ -406,8 +406,16 @@ def discover_skills(
                 and not is_root_or_ancestor_excluded(path, repo_root, is_excluded)
             ):
                 walk(path, repo_root)
-        if not in_apm_compiled_dir(root / ".vibe" / "skills"):
-            for skill in discover_vibe_skills(root, is_excluded=is_excluded):
+        vibe_root = root / ".vibe"
+        vibe_collection = vibe_root / "skills"
+        vibe_skills = (
+            []
+            if in_apm_compiled_dir(vibe_collection)
+            else discover_vibe_skills(root, is_excluded=is_excluded)
+        )
+        if vibe_skills:
+            collection_boundaries = {claim_boundary(vibe_root), claim_boundary(vibe_collection)}
+            for skill in vibe_skills:
                 resolved = safe_resolve(skill)
                 entrypoint = skill / "SKILL.md"
                 if (
@@ -417,8 +425,18 @@ def discover_skills(
                     or in_apm_compiled_dir(entrypoint)
                 ):
                     continue
-                boundary = claim_boundary(resolved)
-                if boundary is not None and contained_resolve(entrypoint, boundary) is None:
+                # A link at any Vibe path component can hide a package entered
+                # through an earlier component.
+                boundaries = collection_boundaries | {
+                    claim_boundary(skill),
+                    claim_boundary(resolved),
+                }
+                if any(
+                    not resolved.is_relative_to(boundary)
+                    or contained_resolve(entrypoint, boundary) is None
+                    for boundary in boundaries
+                    if boundary is not None
+                ):
                     continue
                 skills.append(skill)
                 discovered.add(resolved)

@@ -87,20 +87,26 @@ def test_vibe_alias_cannot_expose_excluded_or_generated_skill(
     assert context.skill_paths == []
 
 
-@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
-def test_vibe_alias_honors_the_skill_packages_containment_boundary(tmp_path: Path) -> None:
-    package = tmp_path / "plugins/sample"
-    target = package / "skills/example"
-    target.mkdir(parents=True)
+def _write_agent_plugin(root: Path, name: str = "sample") -> Path:
+    package = root / "plugins" / name
+    package.mkdir(parents=True)
     (package / "plugin.json").write_text(
         json.dumps(
             {
                 "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
-                "name": "sample",
+                "name": name,
             }
         ),
         encoding="utf-8",
     )
+    return package
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+def test_vibe_alias_honors_the_skill_packages_containment_boundary(tmp_path: Path) -> None:
+    package = _write_agent_plugin(tmp_path)
+    target = package / "skills/example"
+    target.mkdir(parents=True)
     outside_package = _write_skill(tmp_path / ".shared/example")
     (target / "SKILL.md").symlink_to(outside_package / "SKILL.md")
     alias = tmp_path / ".vibe/skills/example"
@@ -110,4 +116,49 @@ def test_vibe_alias_honors_the_skill_packages_containment_boundary(tmp_path: Pat
     context = RepositoryContext(tmp_path)
 
     assert context.agent_plugins == [package.resolve()]
+    assert context.skill_paths == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+@pytest.mark.parametrize("escapes_package", [False, True])
+def test_vibe_collection_alias_honors_the_lexical_package_boundary(
+    tmp_path: Path, escapes_package: bool
+) -> None:
+    package = _write_agent_plugin(tmp_path)
+    if escapes_package:
+        target = _write_skill(tmp_path / ".shared/example")
+        (package / "skills").symlink_to(target.parent, target_is_directory=True)
+    else:
+        target = _write_skill(package / "skills/example")
+    (tmp_path / ".vibe").symlink_to(package, target_is_directory=True)
+
+    context = RepositoryContext(tmp_path)
+
+    assert context.agent_plugins == [package.resolve()]
+    expected = [] if escapes_package else [target.resolve()]
+    assert [path.resolve() for path in context.skill_paths] == expected
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+@pytest.mark.parametrize("alias_collection", [False, True])
+def test_vibe_alias_does_not_replace_the_owning_package_boundary(
+    tmp_path: Path, alias_collection: bool
+) -> None:
+    owner = _write_agent_plugin(tmp_path)
+    other = _write_agent_plugin(tmp_path, "other")
+    vibe = tmp_path / ".vibe"
+    if alias_collection:
+        _write_skill(other / "example")
+        (owner / "skills").symlink_to(other, target_is_directory=True)
+        vibe.symlink_to(owner, target_is_directory=True)
+    else:
+        content = _write_skill(tmp_path / ".shared/example")
+        (other / "SKILL.md").write_bytes((content / "SKILL.md").read_bytes())
+        (owner / "example").symlink_to(other, target_is_directory=True)
+        vibe.mkdir()
+        (vibe / "skills").symlink_to(owner, target_is_directory=True)
+
+    context = RepositoryContext(tmp_path)
+
+    assert set(context.agent_plugins) == {owner.resolve(), other.resolve()}
     assert context.skill_paths == []
