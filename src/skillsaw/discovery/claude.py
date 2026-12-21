@@ -409,9 +409,19 @@ def discover_skills(
         if not in_apm_compiled_dir(root / ".vibe" / "skills"):
             for skill in discover_vibe_skills(root, is_excluded=is_excluded):
                 resolved = safe_resolve(skill)
-                if resolved is not None and resolved not in discovered:
-                    skills.append(skill)
-                    discovered.add(resolved)
+                entrypoint = skill / "SKILL.md"
+                if (
+                    resolved is None
+                    or resolved in discovered
+                    or in_apm_compiled_dir(resolved)
+                    or in_apm_compiled_dir(entrypoint)
+                ):
+                    continue
+                boundary = claim_boundary(resolved)
+                if boundary is not None and contained_resolve(entrypoint, boundary) is None:
+                    continue
+                skills.append(skill)
+                discovered.add(resolved)
     for plugin in plugins:
         path = plugin / "skills"
         if path.is_dir() and not is_root_or_ancestor_excluded(path, repo_root, is_excluded):

@@ -129,11 +129,20 @@ def discover_vibe_skills(
     boundary = safe_resolve(root)
     if boundary is None:
         return []
-    return [
-        skill
-        for skill in discover_immediate_skills(skills_dir, boundary)
-        if not is_excluded(skill) and not is_excluded(skill / "SKILL.md")
-    ]
+    found: List[Path] = []
+    for skill in discover_immediate_skills(skills_dir, boundary):
+        entrypoint = skill / "SKILL.md"
+        resolved_skill = contained_resolve(skill, boundary)
+        resolved_entrypoint = contained_resolve(entrypoint, boundary)
+        if resolved_skill is None or resolved_entrypoint is None:
+            continue
+        if any(
+            is_root_or_ancestor_excluded(path, boundary, is_excluded)
+            for path in (entrypoint, resolved_skill, resolved_entrypoint)
+        ):
+            continue
+        found.append(skill)
+    return found
 
 
 def merge_plugin_dirs(*plugin_groups: Iterable[Path]) -> List[Path]:

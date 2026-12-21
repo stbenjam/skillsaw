@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 from pathlib import Path
 
@@ -55,4 +56,58 @@ def test_vibe_discovery_skips_nested_excluded_and_outside_skills(tmp_path: Path)
     context = RepositoryContext(repo, exclude_patterns=[".vibe/skills/ignored"])
 
     assert RepositoryType.AGENTSKILLS not in context.repo_types
+    assert context.skill_paths == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+@pytest.mark.parametrize("link_directory", [False, True])
+@pytest.mark.parametrize("generated", [False, True])
+def test_vibe_alias_cannot_expose_excluded_or_generated_skill(
+    tmp_path: Path, link_directory: bool, generated: bool
+) -> None:
+    if generated:
+        (tmp_path / "apm.yml").write_text(
+            "name: project\nversion: 1.0.0\ntargets: [opencode]\n", encoding="utf-8"
+        )
+        target = _write_skill(tmp_path / ".opencode/skills/example")
+        excludes = []
+    else:
+        target = _write_skill(tmp_path / ".private/example")
+        excludes = [".private"]
+    alias = tmp_path / ".vibe/skills/example"
+    if link_directory:
+        alias.parent.mkdir(parents=True)
+        alias.symlink_to(target, target_is_directory=True)
+    else:
+        alias.mkdir(parents=True)
+        (alias / "SKILL.md").symlink_to(target / "SKILL.md")
+
+    context = RepositoryContext(tmp_path, exclude_patterns=excludes)
+
+    assert context.skill_paths == []
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+def test_vibe_alias_honors_the_skill_packages_containment_boundary(tmp_path: Path) -> None:
+    package = tmp_path / "plugins/sample"
+    target = package / "skills/example"
+    target.mkdir(parents=True)
+    (package / "plugin.json").write_text(
+        json.dumps(
+            {
+                "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+                "name": "sample",
+            }
+        ),
+        encoding="utf-8",
+    )
+    outside_package = _write_skill(tmp_path / ".shared/example")
+    (target / "SKILL.md").symlink_to(outside_package / "SKILL.md")
+    alias = tmp_path / ".vibe/skills/example"
+    alias.parent.mkdir(parents=True)
+    alias.symlink_to(target, target_is_directory=True)
+
+    context = RepositoryContext(tmp_path)
+
+    assert context.agent_plugins == [package.resolve()]
     assert context.skill_paths == []
