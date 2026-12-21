@@ -12,7 +12,7 @@ from pathlib import Path
 import os
 from typing import Callable, Dict, Iterable, List, Mapping, Optional, Set, Tuple
 
-from skillsaw.discovery import CONVENTIONAL_SKILL_DIRS, exact_name_exists
+from skillsaw.discovery import CONVENTIONAL_SKILL_DIRS, discover_vibe_skills, exact_name_exists
 from skillsaw.discovery.antigravity import (
     customization_root_declares_a_file,
     customization_root_is_marked,
@@ -669,6 +669,8 @@ def is_agentskills_repo(
             )
         ):
             return True
+    if discover_vibe_skills(root, is_excluded=is_excluded):
+        return True
     return has_skill_md_recursive(
         root, should_skip, _boundary=resolved_root, is_excluded=is_excluded
     )

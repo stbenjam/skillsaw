@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 from skillsaw.discovery import (
     CONVENTIONAL_SKILL_DIRS,
     agent_plugins as agent_plugins_discovery,
+    discover_vibe_skills,
     exact_name_exists,
 )
 from skillsaw.discovery.excludes import is_root_or_ancestor_excluded
@@ -405,6 +406,12 @@ def discover_skills(
                 and not is_root_or_ancestor_excluded(path, repo_root, is_excluded)
             ):
                 walk(path, repo_root)
+        if not in_apm_compiled_dir(root / ".vibe" / "skills"):
+            for skill in discover_vibe_skills(root, is_excluded=is_excluded):
+                resolved = safe_resolve(skill)
+                if resolved is not None and resolved not in discovered:
+                    skills.append(skill)
+                    discovered.add(resolved)
     for plugin in plugins:
         path = plugin / "skills"
         if path.is_dir() and not is_root_or_ancestor_excluded(path, repo_root, is_excluded):
