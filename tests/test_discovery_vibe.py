@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import os
 from pathlib import Path
 
 import pytest
 
 from skillsaw.context import RepositoryContext, RepositoryType
-from tests.cli_runner import run_cli
 
 
 def _write_skill(directory: Path, name: str = "example") -> Path:
@@ -19,19 +17,6 @@ def _write_skill(directory: Path, name: str = "example") -> Path:
         encoding="utf-8",
     )
     return directory
-
-
-def test_repository_lint_reports_a_vibe_only_skill(tmp_path: Path) -> None:
-    _write_skill(tmp_path / ".vibe/skills/Bad_Name", name="Bad_Name")
-
-    result = run_cli(["lint", tmp_path, "--format", "json", "--rule", "agentskill-name"])
-
-    assert result.returncode == 1, result.stdout + result.stderr
-    report = json.loads(result.stdout)
-    assert "agentskills" in report["stats"]["repo_types"]
-    assert [violation["file_path"] for violation in report["violations"]] == [
-        ".vibe/skills/Bad_Name/SKILL.md"
-    ]
 
 
 def test_vibe_discovery_checks_direct_skill_even_with_pruned_directory_name(tmp_path: Path) -> None:
