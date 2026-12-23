@@ -168,7 +168,8 @@ CODEX_HOOK_REQUIRED_FIELDS: Mapping[str, Tuple[str, ...]] = {
 
 #: Optional fields per handler type and their non-null JSON types.
 #: ``timeout`` is in seconds; ``additionalContextLimit`` caps the context a
-#: command hook may return before Codex spills it to disk.
+#: hook may return before Codex spills it to disk. ``HookHandlerConfig`` in
+#: ``codex-rs/protocol/src/hooks.rs`` at rust-v0.180.0 is the source.
 CODEX_HOOK_OPTIONAL_FIELDS: Mapping[str, Mapping[str, Any]] = {
     "command": {
         "commandWindows": str,
@@ -176,13 +177,26 @@ CODEX_HOOK_OPTIONAL_FIELDS: Mapping[str, Mapping[str, Any]] = {
         "statusMessage": str,
         "additionalContextLimit": int,
         "async": bool,
+        "onFailure": str,
+        "includeWorkspaceRoots": bool,
     },
     "mcp_tool": {
         "input": dict,
         "timeout": (int, float),
         "statusMessage": str,
+        "additionalContextLimit": int,
+        "onFailure": str,
+        "includeWorkspaceRoots": bool,
     },
 }
+
+#: String fields Codex decodes as an enum; any other value fails the decode.
+CODEX_HOOK_FIELD_CHOICES: Mapping[str, Tuple[str, ...]] = {
+    "onFailure": ("continue", "block"),
+}
+
+#: Events that cannot block, so Codex skips a handler with ``onFailure: block``.
+CODEX_HOOK_NON_BLOCKING_EVENTS = frozenset({"SessionEnd", "PreModelRequest", "PostModelRequest"})
 
 #: Released Codex 0.153.2's ``MatcherGroup.matcher: Option<String>``
 #: accepts JSON null as unset, alongside an absent field.
@@ -190,11 +204,14 @@ CODEX_HOOK_MATCHER_TYPES = (str, type(None))
 
 #: Nullable optional handler fields from the same release's
 #: ``codex-rs/config/src/hook_config.rs``. These are ``Option<T>`` fields;
-#: the defaulted ``async`` boolean and ``input`` map do not accept null.
+#: the defaulted ``async`` and ``includeWorkspaceRoots`` booleans and the
+#: ``input`` map do not accept null.
 #: Canonical names only: an alias inherits its owning field's nullability.
 CODEX_HOOK_NULLABLE_FIELDS: Mapping[str, FrozenSet[str]] = {
-    "command": frozenset({"commandWindows", "timeout", "statusMessage", "additionalContextLimit"}),
-    "mcp_tool": frozenset({"timeout", "statusMessage"}),
+    "command": frozenset(
+        {"commandWindows", "timeout", "statusMessage", "additionalContextLimit", "onFailure"}
+    ),
+    "mcp_tool": frozenset({"timeout", "statusMessage", "additionalContextLimit", "onFailure"}),
 }
 
 #: Events whose ``matcher`` filters something. On any other event the field

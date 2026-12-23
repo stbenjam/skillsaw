@@ -102,7 +102,14 @@ hedge (see Sync notes).
 - **Hook handler fields**: `command` handlers require `command` and take
   `commandWindows`, `timeout` (seconds, default `600`), `statusMessage`,
   `additionalContextLimit` and `async`; `mcp_tool` handlers require `server` and `tool`
-  and take `input`, `timeout` and `statusMessage`. `async` is command-only.
+  and take `input`, `timeout`, `statusMessage` and `additionalContextLimit`. Both take
+  `onFailure` (`continue` or `block`) and `includeWorkspaceRoots`. The last three were
+  read from `HookHandlerConfig` in `codex-rs/protocol/src/hooks.rs` at `rust-v0.180.0`;
+  the hooks docs page did not yet list them for MCP handlers on 2026-12-23. `async` is
+  command-only. `append_matcher_groups` in `codex-rs/hooks/src/engine/discovery.rs`
+  skips an `onFailure: block` handler that is `async` or on `SessionEnd`,
+  `PreModelRequest` or `PostModelRequest`. An MCP `additionalContextLimit` of 0 or above
+  10,000 is clamped with a startup warning, which skillsaw leaves to Codex.
   `SessionEnd` and `Interrupt` default to a
   1-second timeout and cap configured timeouts at 3 seconds; `SessionEnd` rejects
   `mcp_tool` handlers. `matcher` is honored on `PermissionRequest`, `PostToolUse`,
