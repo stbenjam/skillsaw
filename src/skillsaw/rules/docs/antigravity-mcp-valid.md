@@ -34,9 +34,9 @@ goes unreported while this rule is off, because a user who pinned a
 
 **Errors** — Antigravity exits 1 and no session starts:
 
-- Invalid JSON: a syntax error, a comment, a trailing comma, or a non-finite
-  number (`NaN`, `Infinity`, `-Infinity`). The parser is strict JSON.
-- A UTF-8 byte-order mark (BOM) before the JSON document.
+- Invalid JSON: a syntax error or a non-finite number (`NaN`, `Infinity`,
+  `-Infinity`). Comments, trailing commas, and a leading UTF-8 byte-order mark
+  load since `agy` 1.6.2 and are not reported.
 - A non-null root or `mcpServers` value that is not an object.
 
 **Warnings** — a missing server, a dropped server, or an empty command:

@@ -1,6 +1,6 @@
 """Antigravity filenames and loader vocabulary.
 
-Verified against agy 1.1.25, with follow-up checks on 1.1.26 and 1.3.6. The measured
+Verified against agy 1.1.25, with follow-up checks on 1.1.26, 1.3.6, 1.5.11 and 1.6.3. The measured
 inputs, observables and limitations live in the maintenance reference at
 ``.apm/skills/skillsaw-maintenance/references/antigravity.md``.
 
@@ -83,12 +83,12 @@ AGENTS_REGISTRY = "agents.json"
 PLUGINS_REGISTRY = "plugins.json"
 
 #: The fields ``plugin.json`` carries meaning in. Measured against
-#: ``agy`` 1.5.11: the manifest is parsed as JSONC into
+#: ``agy`` 1.6.3: the manifest is parsed as JSONC into
 #: ``map[string]jsontext.Value`` (exact-case keys, last value wins for a
 #: repeated key), so every other key — ``$schema``, ``author``,
 #: ``keywords``, ``homepage``, ``mcpServers``, ``hooks`` — is discarded as
 #: unknown and the plugin still loads. ``version`` and ``displayName``
-#: became typed fields in agy 1.3.6. Any string loads as ``version``:
+#: became typed fields in agy 1.3.6, and ``skills`` by 1.6.3. Any string loads as ``version``:
 #: semver is not enforced.
 PLUGIN_MESSAGE_FIELDS = (
     ("name", str, "string"),
@@ -97,6 +97,7 @@ PLUGIN_MESSAGE_FIELDS = (
     ("logo", str, "string"),
     ("version", str, "string"),
     ("displayName", str, "string"),
+    ("skills", (str, list), "string or an array of strings"),
 )
 
 #: ``display_name`` is accepted beside ``displayName`` as an exact-case
