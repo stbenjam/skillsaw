@@ -18,45 +18,9 @@ from typing import List
 from skillsaw.rule import Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
 from skillsaw.diagnostics import safe_display
+from skillsaw.formats.claude import HOOK_EVENTS
 from skillsaw.utils import read_json_strict, read_text
 from skillsaw.rules.builtin.content_analysis import ClaudeHooksBlock
-
-# Valid hook event types
-_VALID_HOOK_EVENTS = {
-    "SessionStart",
-    "Setup",
-    "InstructionsLoaded",
-    "UserPromptSubmit",
-    "UserPromptExpansion",
-    "PreToolUse",
-    "PermissionRequest",
-    "PermissionDenied",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PostToolBatch",
-    "Notification",
-    "MessageDisplay",
-    "SubagentStart",
-    "SubagentStop",
-    "TaskCreated",
-    "TaskCompleted",
-    "Stop",
-    "StopFailure",
-    "TeammateIdle",
-    "ConfigChange",
-    "CwdChanged",
-    "DirectoryAdded",
-    "FileChanged",
-    "WorktreeCreate",
-    "WorktreeRemove",
-    "PreCompact",
-    "PostCompact",
-    "PreModelSwitch",
-    "PostModelSwitch",
-    "Elicitation",
-    "ElicitationResult",
-    "SessionEnd",
-}
 
 # Valid hook handler types
 _VALID_HOOK_TYPES = {"command", "http", "mcp_tool", "prompt", "agent"}
@@ -77,7 +41,7 @@ _TYPE_SPECIFIC_FIELDS = {
     "async": {"command"},
     "asyncRewake": {"command"},
     "shell": {"command"},
-    "onFailure": {"command", "http"},
+    "onFailure": {"command", "http", "mcp_tool"},
     "url": {"http"},
     "headers": {"http"},
     "allowedEnvVars": {"http"},
@@ -208,10 +172,10 @@ class ClaudeHooksValidRule(Rule):
                 continue
 
             for event_type, hook_configs in raw_hooks.items():
-                if event_type not in _VALID_HOOK_EVENTS:
+                if event_type not in HOOK_EVENTS:
                     violations.append(
                         self.violation(
-                            f"Unknown event type '{event_type}'. Valid types: {', '.join(sorted(_VALID_HOOK_EVENTS))}",
+                            f"Unknown event type '{event_type}'. Valid types: {', '.join(sorted(HOOK_EVENTS))}",
                             file_path=block.path,
                         )
                     )
@@ -360,12 +324,21 @@ class ClaudeHooksValidRule(Rule):
                                 continue
                             value = hook[field]
                             if not isinstance(value, str) or value not in choices:
+                                # Claude Code 2.1.357 refuses the hook on a
+                                # command or http handler, but loads an
+                                # mcp_tool one and ignores the value.
+                                ignored = hook_type == "mcp_tool"
                                 violations.append(
                                     self.violation(
                                         f"Event '{hook_path}' field '{field}' has "
                                         f"invalid value '{safe_display(value)}'. "
                                         f"Valid values: {', '.join(choices)}",
                                         file_path=block.path,
+                                        severity=(
+                                            self.scope_severity(Severity.WARNING)
+                                            if ignored
+                                            else None
+                                        ),
                                     )
                                 )
 

@@ -13,6 +13,7 @@ from .branding import (
     load_template_config,
     read_template,
 )
+from skillsaw.formats.claude import HOOK_EVENTS
 from skillsaw.paths import contained_resolve, safe_exists, safe_resolve
 
 _KEBAB_RE = re.compile(r"^[a-z][a-z0-9]*(-[a-z0-9]+)*$")
@@ -431,39 +432,6 @@ def add_agent(
     return agent_file
 
 
-_VALID_HOOK_EVENTS = {
-    "SessionStart",
-    "Setup",
-    "InstructionsLoaded",
-    "UserPromptSubmit",
-    "UserPromptExpansion",
-    "PreToolUse",
-    "PermissionRequest",
-    "PermissionDenied",
-    "PostToolUse",
-    "PostToolUseFailure",
-    "PostToolBatch",
-    "Notification",
-    "SubagentStart",
-    "SubagentStop",
-    "TaskCreated",
-    "TaskCompleted",
-    "Stop",
-    "StopFailure",
-    "TeammateIdle",
-    "ConfigChange",
-    "CwdChanged",
-    "FileChanged",
-    "WorktreeCreate",
-    "WorktreeRemove",
-    "PreCompact",
-    "PostCompact",
-    "Elicitation",
-    "ElicitationResult",
-    "SessionEnd",
-}
-
-
 def add_hook(
     event: str,
     plugin_name: Optional[str] = None,
@@ -473,10 +441,9 @@ def add_hook(
 
     Creates a hook script and registers it in hooks/hooks.json.
     """
-    if event not in _VALID_HOOK_EVENTS:
+    if event not in HOOK_EVENTS:
         raise ValueError(
-            f"Unknown hook event: {event!r}. "
-            f"Valid events: {', '.join(sorted(_VALID_HOOK_EVENTS))}"
+            f"Unknown hook event: {event!r}. " f"Valid events: {', '.join(sorted(HOOK_EVENTS))}"
         )
 
     _root, plugin_dir, _mp_type = _find_plugin_context(path or Path.cwd(), plugin_name)

@@ -3,6 +3,7 @@
  id: 'weather', configSchema: {type: 'object', properties: {city: {type: 'string'}}},
  skills: ['./guides'],
  name: 'Weather Tools',
+ memoryBackends: false, generationOverlap: true, agentSkillsDir: ' learned-skills ',
  mcpServers: {weather: {command: 'weather-server', args: ['--local']}},
  futureCapability: {enabled: true},
 }

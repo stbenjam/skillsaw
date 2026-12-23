@@ -249,7 +249,7 @@ class _FileCheck:
                 )
             ]
 
-        detail = rust_matcher_error(matcher)
+        detail = rust_matcher_error(matcher, backtracking_fallback=True)
         if detail is not None:
             # Grok drops the group. Rust's regex dialect differs from this
             # check at the edges, which is one more reason the default is a
@@ -311,6 +311,10 @@ class _FileCheck:
         required = grok.HOOK_REQUIRED_FIELDS[handler_type]
         if required not in handler:
             violations.append(self._dropped(f"Hook {where} is missing '{required}'"))
+        elif required == "url" and isinstance(handler["url"], str):
+            problem = grok.hook_url_problem(handler["url"])
+            if problem is not None:
+                violations.append(self._dropped(f"Hook {where} 'url' {problem}"))
 
         for name in sorted(grok.SKIPPING_HANDLER_FIELDS):
             if name in handler and not grok.asks_for_nothing(handler[name]):

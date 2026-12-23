@@ -1,4 +1,4 @@
-"""Pi 1.5.0 MCP configuration types, transport selection, and project overrides."""
+"""Pi 1.11.0 MCP configuration types, transport selection, and project overrides."""
 
 import re
 from urllib.parse import urlsplit
@@ -14,6 +14,7 @@ from skillsaw.formats.pi import (
     MCP_HTTP_TYPES,
     MCP_OAUTH_STRING_FIELDS,
     MCP_OVERRIDE_KEYS,
+    MCP_PROTOCOLS,
 )
 from skillsaw.rule import Rule, Severity
 
@@ -93,6 +94,8 @@ def _problem(server):
     if override:
         # Whether a global server of this name exists is outside the project.
         return None
+    if "protocol" in server and server["protocol"] not in MCP_PROTOCOLS:
+        return "protocol must be " + " or ".join(f'"{value}"' for value in MCP_PROTOCOLS)
     if "description" in server and not isinstance(server["description"], str):
         return "description must be a string"
     if "timeout" in server:

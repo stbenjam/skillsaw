@@ -4,9 +4,9 @@
 
 - [Package documentation, v1.0.0](https://github.com/earendil-works/pi/blob/v1.0.0/packages/coding-agent/docs/packages.md)
 - [Pinned loader source](https://github.com/earendil-works/pi/tree/v1.0.0/packages/coding-agent/src/core)
-- [MCP configuration loader, v1.5.0](https://github.com/earendil-works/pi/blob/v1.5.0/packages/coding-agent/src/extensions/mcp/config.ts)
-- [MCP field validator, v1.5.0](https://github.com/earendil-works/pi/blob/v1.5.0/packages/coding-agent/src/core/mcp-servers.ts)
-- [Settings JSON Schema, v1.5.0](https://github.com/earendil-works/pi/blob/v1.5.0/packages/coding-agent/schemas/settings.schema.json)
+- [MCP configuration loader, v1.11.0](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/src/extensions/mcp/config.ts)
+- [MCP shared field validator, v1.11.0](https://github.com/earendil-works/pi/blob/v1.11.0/packages/mcp/src/config.ts) and [Pi's own fields](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/src/core/mcp-servers.ts)
+- [Settings JSON Schema, v1.11.0](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/schemas/settings.schema.json)
 
 Compare `pi-manifest.ts`, `package-manager.ts`, and `skills.ts` against the
 release tag when updating support. Pi now publishes a settings JSON Schema;
@@ -20,10 +20,10 @@ The opt-in `pi-resource-paths` rule checks assembled local paths.
 
 Pi 0.99.0 introduced project `.pi/mcp.json`. It attaches as `PiMcpBlock`,
 including nested projects, so shared credential and server policy checks run.
-The opt-in `pi-mcp-valid` rule follows v1.5.0 field types and transport selection.
+The opt-in `pi-mcp-valid` rule follows v1.11.0 field types and transport selection.
 It remains opt-in pending the ten-repository accuracy survey.
 
-MCP sync points: exposure names and the `codemode-deferred` alias; HTTP-first
+MCP sync points: `protocol` values; exposure names and the `codemode-deferred` alias; HTTP-first
 selection when both command and URL are present; the unsupported SSE transport;
 server namespace collisions after replacing hyphens with underscores; project
 HTTP provider `auth` refusal; OAuth field types and callback-port bounds;
@@ -98,22 +98,26 @@ Settings changes for fullscreen, quiet startup, default tools and codemode
 are outside the resource-only `pi-config-valid` contract. OAuth credential
 storage, issuer checks and incremental scope handling are runtime behavior.
 
-## Pi 1.5.0 MCP audit (2026-11-06)
+## Pi 1.11.0 audit (2026-12-23)
 
-Compared the MCP loader and field validator at v1.5.0 against v1.0.0. The
-loader adds project overrides and BOM stripping; the validator adds
-`oauth.clientRegistration`. Moving the MCP extension into its own package
-happened on main after v1.5.0; re-check source paths at the next tag.
+Compared v1.11.0 with v1.5.0. `pi-manifest.ts` is unchanged, and `skills.ts` and
+`package-manager.ts` keep their resource selection. The MCP field validator moved
+into `packages/mcp`, keeps its checks, and adds `protocol` (`auto` or the stateless
+revision `2026-07-28`). The settings schema adds `notices`,
+`markdown.showLinkUrls` and `radiusIntroShown`, drops `enableInstallTelemetry`,
+and marks `showCacheMissNotices` deprecated. Pi also publishes
+`schemas/mcp.schema.json` now; the rule keeps following the validator, which is
+what decides whether a server loads.
 
-## Pi 1.5.0 settings and changelog audit (2026-11-06)
+## Settings schema and changelog
 
-Pi 1.5.0 publishes JSON Schemas for `settings.json`, `models.json`,
+Pi publishes JSON Schemas for `settings.json`, `mcp.json`, `models.json`,
 `keybindings.json`, and theme files under `https://pi.dev/schemas/`. The
 opt-in `pi-settings-schema` rule validates project `.pi/settings.json`
 against the tagged `settings.schema.json` bundled in
-`src/skillsaw/schemas/pi/v1_5_0/`; its `SCHEMA-SOURCE.md` records the commit.
-Re-copy the schema from the release tag, not pi.dev: on the audit date pi.dev
-still served the 1.4.0 build. The settings loader validates nothing, so a
+`src/skillsaw/schemas/pi/v1_11_0/`; its `SCHEMA-SOURCE.md` records the commit.
+Re-copy the schema from the release tag, not pi.dev, which can lag a release by
+a version. The settings loader validates nothing, so a
 mistyped value is used as written. Resource keys stay with `pi-config-valid`.
 
 `models.json` is read only from the user's agent directory
