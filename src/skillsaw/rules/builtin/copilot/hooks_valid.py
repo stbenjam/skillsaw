@@ -81,13 +81,18 @@ class CopilotHooksValidRule(Rule):
                 self.scope_severity(Severity.WARNING),
             )
 
-        if "hooks" not in data:
-            misplaced = sorted(copilot.HOOK_EVENTS.intersection(data))
-            hint = f"; move {_examples(misplaced)} under it" if misplaced else ""
+        misplaced = sorted(copilot.HOOK_EVENTS.intersection(data))
+        if misplaced:
             yield (
-                f"Missing 'hooks' object, so this file configures no hook{hint}",
+                f"Hook event outside the 'hooks' object never runs: {_examples(misplaced)}",
                 self.scope_severity(Severity.WARNING),
             )
+        if "hooks" not in data:
+            if not misplaced:
+                yield (
+                    "Missing 'hooks' object, so this file configures no hook",
+                    self.scope_severity(Severity.WARNING),
+                )
             return
         hooks = data["hooks"]
         if not isinstance(hooks, dict):

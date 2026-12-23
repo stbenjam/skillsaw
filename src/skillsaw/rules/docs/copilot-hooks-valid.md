@@ -22,7 +22,8 @@ These stop a file or a hook from working and are errors:
   `command` or `exec`, an HTTP handler needs `url`, and a prompt handler needs
   `prompt`.
 
-These are warnings: an event name Copilot does not document, a `version`
+These are warnings: an event name Copilot does not document, an event placed
+outside `hooks`, a `version`
 other than `1`, a file with no `hooks` object, and a `prompt` handler on an
 event other than `sessionStart`.
 
