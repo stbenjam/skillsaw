@@ -82,6 +82,10 @@
         "cursor-rules-valid"
       ]
     },
+    "claude-frontmatter-spelling": {
+      "official": [],
+      "skillsaw": []
+    },
     "codex/dual-manifest": {
       "official": [
         ".mcp.json: mcpServers.legacy.command",

@@ -928,6 +928,7 @@ class TestProvenanceScopeMechanism:
         assert claude_scoped == {
             "claude-agent-frontmatter",
             "claude-command-frontmatter",
+            "claude-frontmatter-spelling",
             "claude-command-name-format",
             "claude-command-naming",
             "claude-command-sections",

@@ -135,6 +135,11 @@ rules:
     enabled: false
     severity: warning
 
+  # Claude skill and command fields must use the hyphenated spelling Claude Code reads
+  claude-frontmatter-spelling:
+    enabled: auto
+    severity: warning
+
   # Claude Code hooks.json must be valid JSON with proper hook configuration structure
   claude-hooks-valid:
     enabled: true
@@ -616,6 +621,7 @@ rules:
     enabled: auto
     severity: error
     # registry-types: []
+    # allow-private-remotes: false
 
   # MCP Registry server versions should use strict Semantic Versioning 2.0.0
   mcp-registry-version-semver:

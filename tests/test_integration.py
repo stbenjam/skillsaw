@@ -629,6 +629,14 @@ class TestMcpRegistry:
         assert "mcp-registry-version-semver" not in rule_ids(r)
         assert "mcp-registry-npm-name-match" not in rule_ids(r)
 
+    def test_server_with_no_way_to_install_or_reach_it(self, tmp_path):
+        repo = copy_fixture("mcp-registry/not-installable", tmp_path)
+        r = run_lint(repo)
+        assert r["rc"] == 1
+        (found,) = by_rule(r)["mcp-registry-server-json-valid"]
+        assert (found["severity"], found["file_path"]) == ("error", "server.json")
+        assert "must provide a package, a remote, or an HTTPS website URL" in found["message"]
+
     @pytest.mark.parametrize("workspaces", [["local"], ["./local"], {"packages": ["./local"]}])
     def test_workspace_spelling_selects_the_published_member(self, tmp_path, workspaces):
         repo = copy_fixture("mcp-registry/workspace-container", tmp_path)
@@ -6560,6 +6568,9 @@ class TestRuleCoverage:
 
         repo = copy_fixture("copilot/hooks/invalid", tmp_path / "copilot_hooks_invalid")
         fired |= rule_ids(run_lint(repo, "--rule", "copilot-hooks-valid"))
+
+        repo = copy_fixture("claude-frontmatter-spelling", tmp_path / "claude_frontmatter_spelling")
+        fired |= rule_ids(run_lint(repo, "--rule", "claude-frontmatter-spelling"))
 
         repo = copy_fixture("pi/mcp-invalid", tmp_path / "pi_mcp_invalid")
         fired |= rule_ids(run_lint(repo, "--rule", "pi-mcp-valid"))

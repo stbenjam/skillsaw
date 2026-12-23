@@ -111,6 +111,7 @@ RULE_GROUPS = [
             "claude-command-sections",
             "claude-command-name-format",
             "claude-agent-frontmatter",
+            "claude-frontmatter-spelling",
             "claude-marketplace-json-valid",
             "claude-marketplace-registration",
             "claude-settings-dangerous",
