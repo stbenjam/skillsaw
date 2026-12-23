@@ -129,6 +129,8 @@ def _fetch(args, out_dir: Path, kept: bool):
             ),
             config_errors=config_errors,
         )
+    except KeyboardInterrupt:
+        sys.exit(130)
     except (PullError, McpMissingDependencyError) as exc:
         print(f"Error: {terminal_safe(exc)}", file=sys.stderr)
         sys.exit(1)

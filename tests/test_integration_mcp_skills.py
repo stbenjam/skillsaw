@@ -1182,6 +1182,25 @@ def parser_gives_up_on_nesting(monkeypatch):
 
 
 class TestPullBudgets:
+    def test_cancellation_stops_an_inflight_read(self, tmp_path, monkeypatch):
+        # Cancel at the next await inside a read, just as the aggregate
+        # deadline does, without racing the server's startup.
+        send = mcp_client.McpSession._send
+
+        async def cancel_read(self, method, *args, **kwargs):
+            if method == "resources/read":
+                asyncio.current_task().cancel()
+            return await send(self, method, *args, **kwargs)
+
+        monkeypatch.setattr(mcp_client.McpSession, "_send", cancel_read)
+        _, httpd, url = http_server(fake.Options())
+        try:
+            with pytest.raises(asyncio.CancelledError):
+                pull(tmp_path, url)
+        finally:
+            httpd.shutdown()
+        pull_module.prepare_output(tmp_path / "snapshot")
+
     def test_listing_stops_at_the_skill_budget(self, tmp_path):
         server, httpd, url = http_server(fake.Options(endless_list=True))
         try:
