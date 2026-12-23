@@ -1,8 +1,7 @@
 Agent Plugins define a portable `mcp.json` format at the plugin root. This
 rule validates that format against the
-[Agent Plugins 1.0.0 specification](https://agent-plugins.org/specification)
-and the
-[1.1.0 working draft](https://github.com/agentplugins/agent-plugins-spec/blob/6395e8906b30e2f333b792bfaa981d790993d56f/spec/1.1.0.md)
+Agent Plugins [1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/v1.0.0/spec/1.0.0.md)
+and [1.1.0](https://github.com/agentplugins/agent-plugins-spec/blob/v1.1.0/spec/1.1.0.md) specifications
 while preserving their component and per-server failure boundaries.
 
 The file is optional. When present, it must be a regular file contained by

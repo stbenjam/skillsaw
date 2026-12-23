@@ -1,1 +1,1 @@
-"""Agent Plugins 1.1.0 working-draft schema snapshot."""
+"""Agent Plugins 1.1.0 schema snapshot."""

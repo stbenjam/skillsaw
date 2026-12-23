@@ -14,9 +14,9 @@ Portable hooks.json must declare supported events and valid command handlers
 | **Category** | [Agent Plugins](agent-plugins.md) |
 
 Agent Plugins 1.1.0 defines an optional `hooks.json` at the plugin root.
-Enable this draft-format check with `--rule agent-plugin-hooks-valid` or in
+Enable this check with `--rule agent-plugin-hooks-valid` or in
 the repository configuration. It checks the file against the locally bundled
-[1.1.0 working draft](https://github.com/agentplugins/agent-plugins-spec/blob/6395e8906b30e2f333b792bfaa981d790993d56f/spec/1.1.0.md#73-hooks).
+[1.1.0 specification](https://github.com/agentplugins/agent-plugins-spec/blob/v1.1.0/spec/1.1.0.md#73-hooks).
 The file is inspected only when `plugin.json` declares the 1.1.0 manifest
 schema; a 1.0.0 package's `hooks.json` is not part of that format and is
 ignored.

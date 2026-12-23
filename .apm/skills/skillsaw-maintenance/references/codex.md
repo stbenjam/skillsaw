@@ -61,9 +61,9 @@ hedge (see Sync notes).
   The overlay also supplies `onboardingSkill` since the
   [Codex 0.162.1 manifest resolver](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/core-plugins/src/manifest.rs).
   `formats/codex_manifest.py` owns the selection used by discovery, rules and docs.
-  Its `CODEX_PORTABLE_SCHEMA_VERSIONS` is `1.0.0` for Codex 0.154.0, from
+  Its `CODEX_PORTABLE_SCHEMA_VERSIONS` is `1.0.0` for Codex 0.180.0, from
   `codex-rs/utils/plugins/src/plugin_namespace.rs`; the bundled Agent Plugins
-  `1.1.0` draft is not yet a portable format that this Codex release loads.
+  `1.1.0` schema is not yet a portable format that this Codex release loads.
   The lint tree represents the selected overlay at its actual source path.
   Local catalog sources can name portable packages outside `plugins/*` and must
   activate the Agent Plugins rules too. A portable manifest alone does not claim

@@ -138,7 +138,7 @@ my-plugin/
 │   └── my-skill/         # Immediate child directory
 │       └── SKILL.md      # Agent Skills specification
 ├── mcp.json              # Optional: portable MCP server configuration
-└── hooks.json            # Optional (1.1.0 draft): portable lifecycle hooks
+└── hooks.json            # Optional (1.1.0): portable lifecycle hooks
 ```
 
 Each skill must be an immediate child of `skills/`; deeper descendants are not
