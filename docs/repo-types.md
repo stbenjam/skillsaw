@@ -404,10 +404,9 @@ A project `config.toml` contributes only `[mcp_servers]`, `[plugins]`,
 `[permission]`, `[env]` and `[mcp] max_output_bytes`. Every other table in it is
 dropped, and dropped silently: Grok's unknown-key warnings cover the user's
 own `~/.grok/config.toml` and not a project file, so a typo'd table there
-produces no diagnostic anywhere. `[plugins] paths` is dropped the same way,
-honored only from the user's file.
+produces no diagnostic anywhere.
 [`grok-config-project-scope`](rules/grok-config-project-scope.md) reports
-that: an ignored top-level table or scalar, `[plugins] paths`, and the
+that: an ignored top-level table or scalar, and the
 spellings that load nothing at all —
 `[[mcp.servers]]`, `[mcp-servers]`, `[mcpServers]`, `[permissions]`,
 `transport` inside a server, `defaultMode` inside `[permission]`.

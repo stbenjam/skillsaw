@@ -125,12 +125,15 @@ def test_command_lines_split_by_platform_rules(line, windows, expected):
     [
         ("Bearer ${MCP_SET}", "Bearer set"),
         ("${MCP_SET:-fallback}", "set"),
+        ("${MCP_EMPTY:-fallback}", "fallback"),
+        ("${MCP_EMPTY}", ""),
         ("${MCP_UNSET:-fallback}", "fallback"),
         ("${MCP_UNSET}", "${MCP_UNSET}"),
     ],
 )
 def test_config_values_expand_like_mcp_clients(monkeypatch, value, expected):
     monkeypatch.setenv("MCP_SET", "set")
+    monkeypatch.setenv("MCP_EMPTY", "")
     monkeypatch.delenv("MCP_UNSET", raising=False)
     assert pull_module._expand(value) == expected
 
@@ -2225,3 +2228,40 @@ class TestHttpEncodingAndChunkedSizeCaps:
             stop_event.set()
             httpd.shutdown()
             httpd.server_close()
+
+    def test_mcp_config_rejects_duplicate_keys_and_warns_on_unset_env_vars(
+        self, tmp_path, monkeypatch
+    ):
+        dup = tmp_path / "dup.json"
+        dup.write_text(
+            '{"mcpServers": {"s": {"url": "https://a.example"}, "s": {"url": "https://b.example"}}}'
+        )
+        with pytest.raises(pull_module.PullError, match="duplicate"):
+            pull_module.config_servers(dup)
+
+        monkeypatch.delenv("MCP_MISSING_TOKEN", raising=False)
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        httpd = fake.start_http(fake.Server(fake.Catalog(empty, fake.Options())))
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            cfg = tmp_path / "mcp.json"
+            cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "api": {
+                                "url": url,
+                                "headers": {"Authorization": "Bearer ${MCP_MISSING_TOKEN}"},
+                            }
+                        }
+                    }
+                )
+            )
+            res = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "out1"])
+            assert "unset environment variable(s): MCP_MISSING_TOKEN" in res.stderr
+
+            res_quiet = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "out2", "--quiet"])
+            assert "MCP_MISSING_TOKEN" not in res_quiet.stderr
+        finally:
+            httpd.shutdown()

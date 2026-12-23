@@ -57,8 +57,16 @@ def _targets(args) -> Tuple[List[ServerTarget], List[Tuple[str, str]]]:
         if supplied.name in (".vscode", ".cursor") and supplied.parent != supplied:
             base = supplied.parent
         for name, entry in servers.items():
+            unset: List[str] = []
             try:
-                targets.append(config_target(name, entry, base))
+                targets.append(config_target(name, entry, base, unset=unset))
+                if unset and not getattr(args, "quiet", False):
+                    names = ", ".join(terminal_safe(var) for var in unset)
+                    print(
+                        f"Warning: {terminal_safe(name)} references unset environment "
+                        f"variable(s): {names}",
+                        file=sys.stderr,
+                    )
             except SkipServerError as exc:
                 # Disabled entries and retired transports are benign skips.
                 if not getattr(args, "quiet", False):

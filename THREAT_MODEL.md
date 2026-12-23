@@ -144,7 +144,7 @@ review workflow govern that risk.
 - updated: 2026-09-19 — Native OpenClaw JSON5 parsing added with a 256 KiB input cap before parsing; T5 and T11 updated. Native OpenClaw package probes are capped at the host’s 16 MiB limit. Other ecosystem readers retain their own limits. The new runtime dependency `json5>=0.12,<1` (T8) parses native manifests without executing plugin code or accessing the network.
 - updated: 2026-09-18 — Native Cursor plugin and marketplace inputs, inline hooks/MCP security checks, source/prefix and component containment documented; built-in rule count updated to 103.
 - updated: 2026-09-18 — Removed the documentation generator entry point, asset, and T15 after removal of the docs command.
-- updated: 2026-10-16 — Skills over MCP (SEP-2640): the opt-in fetch behind `--mcp-server` and `--mcp-config` (`lint`, `tree`) and `skillsaw pull` is skillsaw's first network path and its first path launching user- or config-supplied commands. `mcp_server_responses` and `mcp_client_config` entry points and T20/T21 added. Uses the official `mcp>=2.0,<3` Python SDK as an optional extra (`skillsaw[mcp]`), adding no core dependency; Python floor raised to 3.11 (dropping the `tomli` 3.9/3.10 backfill).
+- updated: 2026-10-16 — Skills over MCP (SEP-2640): the opt-in fetch behind `--mcp-server` and `--mcp-config` (`lint`, `tree`) and `skillsaw pull` is skillsaw's first network path and its first path launching user- or config-supplied commands. `mcp_server_responses` and `mcp_client_config` entry points and T20/T21 added. Uses the official `mcp>=2.3,<3` Python SDK as an optional extra (`skillsaw[mcp]`), adding no core dependency; Python floor raised to 3.11 (dropping the `tomli` 3.9/3.10 backfill).
 
 ## 8. Recommended mitigations
 
