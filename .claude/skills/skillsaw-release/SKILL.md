@@ -21,12 +21,12 @@ Follow these steps to release a new version of the **skillsaw** linter.
 Before releasing, verify:
 
 1. Check you are on the `main` branch, it is clean (`git status`), and up to
-   date with `origin/main` (`git pull origin main`).
+   date with `origin/main` and tags (`git pull origin main && git fetch --tags`).
 2. Verify the current `main` commit has a successful **push** run of the
    `Tests` workflow. Do not accept the reduced PR test run: pull requests run
-   Python 3.11 plus the 3.14 coverage job, while a `main` push must have passed
-   Python 3.11, 3.12, 3.13, and 3.14. The workflow run must test the
-   exact `HEAD` being released:
+   Python 3.11 and 3.15 plus the 3.14 coverage job, while a `main` push must
+   have passed Python 3.11, 3.12, 3.13, 3.14, and 3.15. The workflow run must
+   test the exact `HEAD` being released:
 
    ```bash
    main_sha=$(git rev-parse HEAD)
@@ -37,10 +37,10 @@ Before releasing, verify:
      exit 1
    }
    gh run view "$run_id" --json jobs | jq -e '
-     [.jobs[] | select(.name | test("^test \\(3\\.(11|12|13|14)\\)$"))]
-     | length == 4 and all(.[]; .conclusion == "success")
+     [.jobs[] | select(.name | test("^test \\(3\\.(11|12|13|14|15)\\)$"))]
+     | length == 5 and all(.[]; .conclusion == "success")
    ' >/dev/null || {
-     echo "The full Python 3.11–3.14 main test matrix did not pass" >&2
+     echo "The full Python 3.11–3.15 main test matrix did not pass" >&2
      exit 1
    }
    ```
@@ -62,16 +62,14 @@ Run the bump script:
 bash scripts/bump-version.sh [version]
 ```
 
-Verify the script updated `pyproject.toml`, `src/skillsaw/__init__.py`, and
-the documented install pins. The action installs its checkout by default;
-its empty `version` input stays unchanged during a release. If you pass no
-version argument, the script increments the patch version automatically.
-
-Compare the rule IDs in `.skillsaw.yaml.example` with those in
-`git show v{old_version}:.skillsaw.yaml.example`. For each new ID, set
-`since` on its rule class to the release version. Leave existing IDs alone,
-even if their files moved. Otherwise a config pinned to the previous
-release can start running a new rule on upgrade.
+Verify the script updated `pyproject.toml`, `src/skillsaw/__init__.py`,
+the documented install pins, and `since` on any rule IDs added since
+`v{old_version}` (comparing against `git show v{old_version}:.skillsaw.yaml.example`
+so existing IDs keep their original `since`, even if their files moved). The
+script exits non-zero if a new rule is missing `since` or carries an unexpected
+value. The action installs its checkout by default; its empty `version` input
+stays unchanged during a release. If you pass no version argument, the script
+increments the patch version automatically.
 
 Regenerate the files, refresh the contributor list from GitHub and check
 for stale install pins.
