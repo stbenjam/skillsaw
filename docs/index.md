@@ -51,7 +51,7 @@ autofixes.
     ---
 
     Schema and syntax validation across [supported ecosystems](repo-types.md): Agent Skills,
-    Claude Code, OpenAI Codex, Grok Build, Google Antigravity, native OpenClaw plugins, Agent Plugins v1, Copilot custom agents, OpenCode, Muse Code, Pi, APM, and MCP Registry.
+    Claude Code, OpenAI Codex, Grok Build, Google Antigravity, native OpenClaw plugins, Agent Plugins v1, Copilot custom agents and hooks, Gemini CLI extensions, OpenCode, Muse Code, Pi, APM, and MCP Registry.
 
 -   :wrench:{ .lg .middle } **Deterministic Autofixes**
 

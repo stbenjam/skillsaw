@@ -203,16 +203,7 @@ there is: only `[mcp_servers]`, `[plugins]`, `[permission]` and `[mcp]
 max_output_bytes` are honored at project scope, and everything else a developer
 writes there is silently ignored — a project config declaring `[model]`, `[ui]`
 and `[sandbox]` alongside the four loaded the four and reported no warning.
-Separate because it needs a TOML parser, and that is a real new runtime
-dependency on a four-dependency project.
-
-The argument for it: `tomllib` is stdlib from Python 3.11 and skillsaw's floor
-is 3.9, so the dependency is `tomli>=2.0,<3; python_version < '3.11'` — the same
-parser, since CPython vendored `tomli` as `tomllib`, installed only on the two
-oldest versions and absent from every modern install. It is pure Python, makes
-no network calls, and reads files the linter already opens. The alternative is
-writing a TOML parser, which trades a vendored upstream for a hand-rolled one
-on both supply chain and correctness.
+It reads the file with the standard library's `tomllib`, so it adds no dependency.
 
 The parser lands with the reader (`read_toml()` in `utils.py`, file-level errors
 because TOML gives no structured position), the block (`GrokConfigBlock` in

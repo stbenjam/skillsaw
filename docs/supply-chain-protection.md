@@ -174,6 +174,9 @@ be defined:
 | Cursor plugin `hooks/hooks.json`, declared or inline `hooks` | hooks-dangerous, hooks-prohibited |
 | Cursor plugin `mcp.json`, declared or inline `mcpServers` | mcp-prohibited, mcp-valid-json |
 | `.cursor/hooks.json` | hooks-dangerous, hooks-prohibited |
+| Copilot `.github/hooks/*.json` | hooks-dangerous, hooks-prohibited, copilot-hooks-valid |
+| Gemini CLI extension `hooks/hooks.json` | hooks-dangerous, hooks-prohibited |
+| Gemini CLI extension `mcpServers` | mcp-prohibited, mcp-valid-json (credential and URL checks), gemini-extension-valid |
 | Copilot / VS Code agent `hooks:` frontmatter | hooks-dangerous, hooks-prohibited |
 | Copilot cloud/shared agent `mcp-servers:` frontmatter | mcp-prohibited, mcp-valid-json |
 | Agent Plugin `mcp.json` | mcp-prohibited, agent-plugin-mcp-valid |

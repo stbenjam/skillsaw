@@ -514,8 +514,7 @@ def test_read_toml_parses_valid(temp_dir):
 def test_read_toml_returns_error_on_syntax_error(temp_dir):
     """The parser's own wording carries the position this two-element
     contract cannot; what is pinned is that an error came back, not how
-    ``tomli`` phrases it — the 3.9 floor resolves a separately versioned
-    copy."""
+    ``tomllib`` phrases it."""
     f = temp_dir / "bad.toml"
     f.write_text("[mcp_servers.berths\n", encoding="utf-8")
     data, error = read_toml(f)

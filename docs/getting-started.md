@@ -74,6 +74,9 @@ versions in GitHub Actions workflows, Makefile targets, and pre-commit hooks.
 
 ## Installation
 
+skillsaw needs Python 3.11 or newer. On an older Python, `pip` installs the last
+release that supported it, v0.23.0, without a warning.
+
 === "uvx (no install required)"
 
     ```bash

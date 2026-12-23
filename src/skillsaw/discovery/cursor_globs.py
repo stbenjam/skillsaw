@@ -23,10 +23,7 @@ def contained_glob(root: Path, pattern: str) -> set[Path]:
     parts = Path(pattern).parts
     if any("**" in part and part != "**" for part in parts):
         return set()  # pathlib rejects partial recursive selectors too.
-    # pathlib only began honoring trailing separators in Python 3.11.
-    directory_only = sys.version_info >= (3, 11) and pattern.endswith(
-        tuple(sep for sep in (os.sep, os.altsep) if sep)
-    )
+    directory_only = pattern.endswith(tuple(sep for sep in (os.sep, os.altsep) if sep))
     pending = [(root, 0)]
     visited = set()
     children = {}

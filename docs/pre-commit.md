@@ -16,6 +16,10 @@ repos:
       - id: skillsaw
 ```
 
+The hook needs Python 3.11 or newer. If pre-commit's default interpreter is
+older, set `language_version` on the hook to one you have, such as
+`python3.12`.
+
 Then install the git hook once per clone:
 
 ```bash
