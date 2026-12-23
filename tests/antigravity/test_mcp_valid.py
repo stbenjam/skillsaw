@@ -147,9 +147,6 @@ class TestStartupFatal:
         "name,body,needle",
         [
             ("bad-json", '{"mcpServers": }', "Invalid JSON"),
-            ("bom", '\ufeff{"mcpServers": {}}', "UTF-8 BOM"),
-            ("trailing-comma", '{"mcpServers": {"t": {"command": "x",}}}', "Invalid JSON"),
-            ("comment", '{"mcpServers": {} /* none yet */}', "Invalid JSON"),
             ("array-root", "[]", "must be a JSON object"),
             ("non-finite", '{"mcpServers": {"t": {"timeout": Infinity}}}', "not valid JSON"),
         ],
@@ -158,6 +155,27 @@ class TestStartupFatal:
         found = only(check(tmp_path, name, body), needle)
         assert found.severity == Severity.ERROR
         assert "exits 1" in found.message
+
+
+class TestJsonc:
+    """``agy`` 1.6.3 loads each of these; 1.1.26 exited 1."""
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            '\ufeff{"mcpServers": {"t": {"command": "x"}}}',
+            '{"mcpServers": {"t": {"command": "x",},}}',
+            '// servers\n{"mcpServers": {"t": {"command": "x"} /* one */}}',
+        ],
+        ids=["bom", "trailing-comma", "comment"],
+    )
+    def test_accepted(self, tmp_path: Path, body: str) -> None:
+        assert check(tmp_path, "jsonc", body) == []
+
+    def test_a_commented_file_still_has_its_servers_checked(self, tmp_path: Path) -> None:
+        body = '{\n  // drops the server\n  "mcpServers": {"t": {"command": 5}}\n}'
+        found = only(check(tmp_path, "jsonc-shape", body), "'command'")
+        assert found.severity == Severity.WARNING
 
 
 class TestInertServer:

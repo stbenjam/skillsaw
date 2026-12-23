@@ -1806,8 +1806,8 @@ class AntigravityMcpBlock(McpBlock):
     #: without any ``agy`` complaint, so "unusable connection" is not a
     #: defect this host has.
     usable_connection_fields: ClassVar[FrozenSet[str]] = frozenset()
-    #: Measured: a comment or a trailing comma is exit 1, not a warning.
-    strict_json: ClassVar[bool] = True
+    #: Measured, 1.6.3: comments and trailing commas load.
+    jsonc: ClassVar[bool] = True
     #: Go accepts duplicate keys. Server fields also match without regard
     #: to case; the host-specific reader preserves their encounter order.
     duplicate_keys_fatal: ClassVar[bool] = False
