@@ -21,10 +21,11 @@ automatically — no `.skillsaw.yaml` changes needed.
 ## Using plugins
 
 Install a plugin into the same environment as skillsaw and its rules are
-discovered automatically on the next run:
+discovered automatically on the next run. To try the bundled example plugin,
+run these commands from the root of a skillsaw checkout:
 
 ```console
-$ pip install skillsaw-example-plugin
+$ pip install ./examples/plugins/skillsaw-example-plugin
 $ skillsaw lint
 ```
 
