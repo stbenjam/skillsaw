@@ -1071,6 +1071,8 @@ class TestMcpRegistrySchemaRule:
             "[::ffff:10.0.0.1]",
             "mcp.corp.internal",
             "printer.local",
+            "home.arpa",
+            "intranet",
         ],
     )
     def test_remote_hosts_must_be_public_unless_allowed(self, tmp_path, host):
@@ -1099,10 +1101,42 @@ class TestMcpRegistrySchemaRule:
         assert (lint_rules(repo, VALID_RULE, rule_config=options) == []) is valid
 
     @pytest.mark.parametrize(
-        "host", ["8.8.8.8", "mcp.example.com", "internal.example.com", "{tenant}.example.com"]
+        "host", ["8.8.8.8", "mcp.example.com", "internal.example.com", "homelocal.com"]
     )
     def test_public_hostnames_are_not_private(self, host):
         assert not is_private_hostname(host)
+
+    def test_a_templated_host_is_not_a_single_label_name(self, tmp_path):
+        repo = copy_fixture("mcp-registry/clean", tmp_path)
+        path, data = _load_server(repo)
+        data["remotes"][0].update({"url": "https://{host}/mcp", "variables": {"host": {}}})
+        _write_server(path, data)
+        assert lint_rules(repo, VALID_RULE) == []
+
+    def test_a_quoted_false_does_not_allow_private_remotes(self, tmp_path):
+        repo = copy_fixture("mcp-registry/clean", tmp_path)
+        path, data = _load_server(repo)
+        data["remotes"][0]["url"] = "https://10.0.0.1/mcp"
+        _write_server(path, data)
+        options = {VALID_RULE: {"allow-private-remotes": "false"}}
+        findings = lint_rules(repo, VALID_RULE, rule_config=options)
+        assert any("must name a public host" in finding.message for finding in findings)
+
+    @pytest.mark.parametrize(
+        ("field", "website"),
+        [
+            ("websiteUrl", "http://example.com/setup"),
+            ("websiteUrl", "urn:example:weather"),
+            ("website_url", "https://example.com/setup"),
+        ],
+    )
+    def test_an_unusable_website_is_not_an_install_option(self, tmp_path, field, website):
+        repo = copy_fixture("mcp-registry/not-installable", tmp_path)
+        path, data = _load_server(repo)
+        data[field] = website
+        _write_server(path, data)
+        (finding,) = lint_rules(repo, VALID_RULE)
+        assert "an HTTPS website URL" in finding.message
 
     @pytest.mark.parametrize(
         ("version", "website"), [("2025-07-09", "website_url"), ("2025-12-11", "websiteUrl")]

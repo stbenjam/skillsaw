@@ -40,10 +40,6 @@ from ._helpers import (
 _DNS_LABEL = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
 _SERVER_NAME = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\Z")
 _SEMANTIC_SAMPLE_LIMIT = 4
-# ValidateSubmission in the Registry (v1.8.41) requires one of these on every
-# publish, whatever schema the document declares. 2025-07-09 spells the last
-# one in snake_case.
-_INSTALL_FIELDS = ("packages", "remotes", "websiteUrl", "website_url")
 _VERSIONED_PACKAGE_REGISTRIES = frozenset({"npm", "pypi", "cargo", "nuget"})
 _COMPATIBLE_REGISTRY_BASE_URLS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
@@ -192,6 +188,22 @@ def _name_problem(value: object) -> Optional[str]:
             "underscores, and hyphens, with a letter or digit at each end"
         )
     return None
+
+
+def _is_installable(data: dict, schema_profile: McpRegistrySchemaProfile) -> bool:
+    """Whether a user can install, reach or read how to set up the server.
+
+    The Registry's ``ValidateSubmission`` (v1.8.41) requires it on every
+    publish, whatever schema the document declares. A website counts only over
+    HTTPS, the one scheme the Registry accepts for it.
+    """
+    website = data.get(schema_profile.website_url_field)
+    return bool(
+        data.get("packages")
+        or data.get("remotes")
+        or isinstance(website, str)
+        and _is_https_url(website)
+    )
 
 
 def _is_https_url(value: str) -> bool:
@@ -884,14 +896,14 @@ class McpRegistryServerJsonValidRule(Rule):
             data.get("remotes"),
             semantic_policy,
             indexed_findings,
-            allow_private=bool(self.setting("allow-private-remotes")),
+            allow_private=self.setting("allow-private-remotes") is True,
         )
         _collect_icon_semantics(data.get("icons"), semantic_policy, indexed_findings)
 
-        if not any(data.get(key) for key in _INSTALL_FIELDS):
+        if not _is_installable(data, schema_profile):
             violations.append(
                 self.violation(
-                    "server.json must provide a package, a remote, or a website URL; "
+                    "server.json must provide a package, a remote, or an HTTPS website URL; "
                     "the Registry refuses a server with no way to install or reach it",
                     file_path=block.path,
                     fingerprint_discriminator="semantic:missing-install-option",

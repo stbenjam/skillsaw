@@ -84,8 +84,8 @@ Package `src/skillsaw/rules/builtin/mcp_registry/`:
   but rejects any `/-/` segment.
 - `server_json_valid.py` also mirrors two publish checks that ignore the schema version,
   verified against registry v1.8.41: `ValidateSubmission` requires a package, a remote
-  or a website URL, and `isDisallowedRemoteHost` (`internal/validators/remote_url.go`)
+  or an HTTPS website URL, and `isDisallowedRemoteHost` (`internal/validators/remote_url.go`)
   refuses non-public remote hosts. `allow-private-remotes` mirrors the Registry's
   `AllowPrivateRemoteURLs`. Deliberately omitted: its wildcard-DNS domains
-  (`nip.io` and similar), the GKE service range, size limits, the 16-check package cap,
+  (`nip.io` and similar), IPv6 transition prefixes, the GKE service range, size limits, the 16-check package cap,
   and `.`/`..` package identifiers.

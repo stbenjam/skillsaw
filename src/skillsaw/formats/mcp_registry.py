@@ -22,6 +22,7 @@ class McpRegistrySchemaProfile:
     runtime_arguments_field: str = "runtimeArguments"
     package_arguments_field: str = "packageArguments"
     value_hint_field: str = "valueHint"
+    website_url_field: str = "websiteUrl"
 
 
 MCP_REGISTRY_SCHEMA_PROFILES: Mapping[str, McpRegistrySchemaProfile] = MappingProxyType(
@@ -35,6 +36,7 @@ MCP_REGISTRY_SCHEMA_PROFILES: Mapping[str, McpRegistrySchemaProfile] = MappingPr
             runtime_arguments_field="runtime_arguments",
             package_arguments_field="package_arguments",
             value_hint_field="value_hint",
+            website_url_field="website_url",
         ),
         "2025-09-16": McpRegistrySchemaProfile(
             package="skillsaw.schemas.mcp_registry.v2025_09_16",

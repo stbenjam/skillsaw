@@ -24,10 +24,10 @@ publishing constraints. Skillsaw supports every released server schema from
   also omits MCPB `version`; `2025-10-17` and later make it optional.
 - Publisher `status` and official Registry metadata are rejected after the
   releases that defined them because the Registry now manages those fields.
-- At least one package, remote, or `websiteUrl` is present. The Registry
+- At least one package, remote, or HTTPS `websiteUrl` is present. The Registry
   refuses a server with no way to install or reach it.
 - Remote hosts are public: not a private, link-local, shared, or reserved IP
-  address, and not a `.internal`, `.local`, or `.home.arpa` name.
+  address, and not a single-label, `.internal`, `.local`, or `.home.arpa` name.
 - Package transports are `stdio`, `streamable-http`, or `sse`. A `stdio`
   transport has no URL. Package URL placeholders name an environment variable
   or argument declared by that package. Remote URLs use HTTPS with a

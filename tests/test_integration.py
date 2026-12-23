@@ -616,7 +616,7 @@ class TestMcpRegistry:
         assert r["rc"] == 1
         (found,) = by_rule(r)["mcp-registry-server-json-valid"]
         assert (found["severity"], found["file_path"]) == ("error", "server.json")
-        assert "must provide a package, a remote, or a website URL" in found["message"]
+        assert "must provide a package, a remote, or an HTTPS website URL" in found["message"]
 
     @pytest.mark.parametrize("workspaces", [["local"], ["./local"], {"packages": ["./local"]}])
     def test_workspace_spelling_selects_the_published_member(self, tmp_path, workspaces):

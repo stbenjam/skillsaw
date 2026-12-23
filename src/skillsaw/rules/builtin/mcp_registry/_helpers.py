@@ -37,6 +37,7 @@ _NUGET_RANGE = re.compile(r"\A\s*[\[(].*[\])]\s*\Z")
 _URL_TEMPLATE_VARIABLE = re.compile(r"\{([^{}\s]+)\}")
 _URI = re.compile(r"\A[A-Za-z][A-Za-z0-9+.-]*:" r"[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*\Z")
 _INVALID_PERCENT_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_TEMPLATE_PLACEHOLDER = "placeholder"
 _PRIVATE_DOMAIN_SUFFIXES = (".internal", ".local", ".home.arpa")
 _CLEAN_SUBFOLDER = re.compile(r"\A[A-Za-z0-9._/-]+\Z")
 # A whole-value placeholder a release pipeline substitutes before publishing:
@@ -171,7 +172,7 @@ def analyze_http_url_template(value: str) -> Optional[HttpUrlTemplate]:
             }
         ):
             return "8080"
-        return "placeholder"
+        return _TEMPLATE_PLACEHOLDER
 
     substituted = _URL_TEMPLATE_VARIABLE.sub(replacement, value)
     if "{" in substituted or "}" in substituted or not _is_uri(substituted):
@@ -261,15 +262,18 @@ def is_private_hostname(hostname: str) -> bool:
     """Recognize private-use names and non-public IP literals without DNS.
 
     The common cases of ``isDisallowedRemoteHost`` in the Registry's
-    ``internal/validators/remote_url.go`` (v1.8.41). Its wildcard-DNS services
-    and cloud-specific ranges are left to the publisher.
+    ``internal/validators/remote_url.go`` (v1.8.41). Its wildcard-DNS services,
+    IPv6 transition prefixes and cloud-specific ranges are left to the
+    publisher.
     """
     normalized = _normalized_hostname(hostname)
-    if normalized.endswith(_PRIVATE_DOMAIN_SUFFIXES):
+    if f".{normalized}".endswith(_PRIVATE_DOMAIN_SUFFIXES):
         return True
     address = _host_address(normalized)
     if address is None:
-        return False
+        # A one-label name resolves only on a local network. A host that is a
+        # template variable is one label only until the user fills it in.
+        return "." not in normalized and _TEMPLATE_PLACEHOLDER not in normalized
     address = getattr(address, "ipv4_mapped", None) or address
     return not address.is_global or address.is_multicast
 
