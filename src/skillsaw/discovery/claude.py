@@ -10,6 +10,7 @@ from typing import Any, Callable, Dict, Iterable, List, Optional, Set
 from skillsaw.discovery import (
     CONVENTIONAL_SKILL_DIRS,
     agent_plugins as agent_plugins_discovery,
+    discover_vibe_skills,
     exact_name_exists,
 )
 from skillsaw.discovery.excludes import is_root_or_ancestor_excluded
@@ -405,6 +406,40 @@ def discover_skills(
                 and not is_root_or_ancestor_excluded(path, repo_root, is_excluded)
             ):
                 walk(path, repo_root)
+        vibe_root = root / ".vibe"
+        vibe_collection = vibe_root / "skills"
+        vibe_skills = (
+            []
+            if in_apm_compiled_dir(vibe_collection)
+            else discover_vibe_skills(root, is_excluded=is_excluded)
+        )
+        if vibe_skills:
+            collection_boundaries = {claim_boundary(vibe_root), claim_boundary(vibe_collection)}
+            for skill in vibe_skills:
+                resolved = safe_resolve(skill)
+                entrypoint = skill / "SKILL.md"
+                if (
+                    resolved is None
+                    or resolved in discovered
+                    or in_apm_compiled_dir(resolved)
+                    or in_apm_compiled_dir(entrypoint)
+                ):
+                    continue
+                # A link at any Vibe path component can hide a package entered
+                # through an earlier component.
+                boundaries = collection_boundaries | {
+                    claim_boundary(skill),
+                    claim_boundary(resolved),
+                }
+                if any(
+                    not resolved.is_relative_to(boundary)
+                    or contained_resolve(entrypoint, boundary) is None
+                    for boundary in boundaries
+                    if boundary is not None
+                ):
+                    continue
+                skills.append(skill)
+                discovered.add(resolved)
     for plugin in plugins:
         path = plugin / "skills"
         if path.is_dir() and not is_root_or_ancestor_excluded(path, repo_root, is_excluded):

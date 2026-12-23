@@ -634,10 +634,10 @@ def test_deterministic_compile_failure_is_cached(monkeypatch):
     pi_patterns.reset_pattern_state()
 
 
-# wcmatch 11.2+ wraps the span between two plain stars in an atomic group,
-# which makes "*a*a...*b" linear; an extglob group in each span opts out of
-# that, so this stays catastrophic on every supported wcmatch.
-_CATASTROPHIC = "*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*@(a)*b"
+# wcmatch makes the span between two stars atomic, and so linear, unless it holds
+# an extglob group whose alternatives differ in length. Each span here does, so
+# this stays catastrophic on every supported wcmatch.
+_CATASTROPHIC = "*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*@(a|aa)*b"
 _FILLER = "a" * 41
 
 

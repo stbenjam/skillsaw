@@ -10,9 +10,17 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Dict, Iterable, List
+from typing import Callable, Dict, Iterable, List
 
-from skillsaw.paths import safe_exists, safe_resolve
+from skillsaw.discovery.excludes import is_root_or_ancestor_excluded
+from skillsaw.paths import (
+    Resolver,
+    contained_resolve,
+    safe_exists,
+    safe_is_dir,
+    safe_is_file,
+    safe_resolve,
+)
 
 # Repository-relative directories that host Agent Skills by convention.
 # The ``SKILL.md`` spec is portable, so every path added here earns the
@@ -82,6 +90,59 @@ def exact_name_exists(parent: Path, name: str) -> bool:
             return any(entry.name == name and entry.is_file() for entry in entries)
     except (OSError, ValueError):
         return False
+
+
+def discover_immediate_skills(
+    skills_dir: Path, boundary: Path, *, resolve: Resolver = safe_resolve
+) -> List[Path]:
+    """Discover direct children with a contained, exact-case SKILL.md file."""
+    resolved_skills = contained_resolve(skills_dir, boundary, resolve)
+    if resolved_skills is None or not safe_is_dir(resolved_skills):
+        return []
+
+    try:
+        children = sorted(skills_dir.iterdir())
+    except OSError:
+        return []
+    found: List[Path] = []
+    for child in children:
+        resolved_child = contained_resolve(child, boundary, resolve)
+        if resolved_child is None or not safe_is_dir(resolved_child):
+            continue
+        if not exact_name_exists(child, "SKILL.md"):
+            continue
+        entrypoint = contained_resolve(child / "SKILL.md", boundary, resolve)
+        if entrypoint is not None and safe_is_file(entrypoint):
+            found.append(child)
+    return found
+
+
+def discover_vibe_skills(
+    root: Path,
+    *,
+    is_excluded: Callable[[Path], bool],
+) -> List[Path]:
+    """Discover repository-owned skills in Vibe's immediate project layout."""
+    skills_dir = root / ".vibe" / "skills"
+    if is_root_or_ancestor_excluded(skills_dir, root, is_excluded):
+        return []
+    boundary = safe_resolve(root)
+    if boundary is None:
+        return []
+    found: List[Path] = []
+    for skill in discover_immediate_skills(skills_dir, boundary):
+        entrypoint = skill / "SKILL.md"
+        resolved_skill = contained_resolve(skill, boundary)
+        resolved_entrypoint = contained_resolve(entrypoint, boundary)
+        if resolved_skill is None or resolved_entrypoint is None:
+            continue
+        if any(
+            is_root_or_ancestor_excluded(path, boundary, is_excluded)
+            for path in (entrypoint, resolved_skill, resolved_entrypoint)
+        ):
+            continue
+        found.append(skill)
+    return found
 
 
 def merge_plugin_dirs(*plugin_groups: Iterable[Path]) -> List[Path]:

@@ -49,7 +49,9 @@ Standard discovery paths are checked automatically: `.agents/skills/`,
 `.clinerules/skills/`, `.cline/skills/`, `.qwen/skills/`,
 `.opencode/skills/` and `.opencode/skill/`. A portable `SKILL.md` under any
 of them makes the repository an Agent Skills repository, which turns on the
-`agentskill-*` rules.
+`agentskill-*` rules. Mistral Vibe project skills at
+`.vibe/skills/<name>/SKILL.md` also receive these rules. Skillsaw checks
+the immediate skill directories in this location.
 
 Devin also reads native skills from `.devin/skills/`, including that directory
 under nested workspace/package roots. Those files deliberately use a separate
@@ -397,7 +399,7 @@ under `[mcp_servers]` and in the repository-root `.mcp.json`; there is no
 project declared it.
 
 A project `config.toml` contributes only `[mcp_servers]`, `[plugins]`,
-`[permission]` and `[mcp] max_output_bytes`. Every other table in it is
+`[permission]`, `[env]` and `[mcp] max_output_bytes`. Every other table in it is
 dropped, and dropped silently: Grok's unknown-key warnings cover the user's
 own `~/.grok/config.toml` and not a project file, so a typo'd table there
 produces no diagnostic anywhere. `[plugins] paths` is dropped the same way,

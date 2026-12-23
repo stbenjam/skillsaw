@@ -49,6 +49,18 @@ CASES = [
     ("sse-path-case", URL.replace("/mcp", "/SSE"), "http", None),
     ("unknown-type", URL + 'type = "future"\n', "http", None),
     ("unknown-field", URL + "future_field = 42\n", "http", None),
+    ("http-bearer-token-file", URL + 'bearer_token_file = "~/.token"\n', "http", None),
+    (
+        "http-bearer-both",
+        URL + 'bearer_token_env_var = "DOCS_TOKEN"\nbearer_token_file = "~/.token"\n',
+        "http",
+        None,
+    ),
+    ("stdio-ignored-bearer-token-file", COMMAND + "bearer_token_file = 42\n", "stdio", None),
+    ("http-headers-helper", URL + 'headers_helper = "bin/auth-headers"\n', "http", None),
+    ("http-headers-helper-camel", URL + 'headersHelper = "bin/auth-headers"\n', "http", None),
+    ("http-headers-helper-non-string", URL + "headers_helper = 42\n", "http", None),
+    ("stdio-headers-helper-non-string", COMMAND + "headers_helper = 42\n", "stdio", None),
     (
         "alias-conflict",
         URL + URL.replace("url =", "urlTemplate ="),
@@ -154,6 +166,7 @@ for field, value, reason in [
     ("headers", "42", "must be a table of strings"),
     ("headers", "{ X-Project = true }", "must be a string"),
     ("bearer_token_env_var", "42", "must be a string"),
+    ("bearer_token_file", "42", "must be a string"),
     ("oauth_client_id", "42", "must be a string"),
     ("oauth_client_secret_env_var", "42", "must be a string"),
     ("oauth_scopes", '"read"', "must be an array of strings"),
@@ -294,6 +307,23 @@ def test_mcp_decoder_matches_native_variant_controls(tmp_path, name, body, trans
         assert len(found) == 1
         assert (found[0]["rule_id"], found[0]["file_path"]) == (RULE, ".grok/config.toml")
         assert reason in found[0]["message"]
+
+
+@pytest.mark.parametrize(
+    "body,expected",
+    [
+        (URL + 'headers_helper = "bin/auth"\n', "bin/auth"),
+        (URL + 'headersHelper = "bin/auth"\n', "bin/auth"),
+        (URL + 'headersHelper = "bin/camel"\nheaders_helper = "bin/snake"\n', "bin/snake"),
+        (URL + "headers_helper = 42\n", None),
+        (URL + 'headers_helper = "  "\n', None),
+        (COMMAND + 'headers_helper = "bin/auth"\n', None),
+    ],
+)
+def test_headers_helper_reaches_the_normalized_server(tmp_path, body, expected):
+    _, servers = inspect_lint(fixture(tmp_path, body))
+
+    assert servers["docs"].headers_helper == expected
 
 
 def test_nested_type_failures_stay_one_bounded_server_finding(tmp_path):
