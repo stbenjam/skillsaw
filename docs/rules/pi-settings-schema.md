@@ -3,7 +3,7 @@
 
 # pi-settings-schema
 
-Pi project settings should match the Pi 1.5.0 settings schema
+Pi project settings should match the Pi 1.11.0 settings schema
 
 | | |
 |---|---|
@@ -19,14 +19,14 @@ Pi does not validate `settings.json`. A mistyped value, such as
 `"quietStartup": "yes"` or `"compaction": {"enabled": "true"}`, is read as
 written and misbehaves at runtime instead of producing an error. Pi generates
 a JSON Schema from its settings types. This rule checks project
-`.pi/settings.json` against the schema from the Pi 1.5.0 release tag, bundled
+`.pi/settings.json` against the schema from the Pi 1.11.0 release tag, bundled
 with skillsaw. Pi also hosts the schema at
 `https://pi.dev/schemas/settings.schema.json`, but that copy can lag a release.
 
 ## Checks
 
 - Known settings have the types, enumerated values, and numeric bounds that
-  the Pi 1.5.0 schema declares.
+  the Pi 1.11.0 schema declares.
 - Unknown keys are accepted, as in Pi's schema.
 - The resource keys `extensions`, `skills`, `prompts`, `themes`, and
   `packages` are left to `pi-config-valid`, which models Pi's loader more

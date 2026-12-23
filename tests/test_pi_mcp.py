@@ -1,4 +1,4 @@
-"""Pi MCP discovery and CLI regressions from the released 1.5.0 contract."""
+"""Pi MCP discovery and CLI regressions from the released 1.11.0 contract."""
 
 import json
 
@@ -112,6 +112,9 @@ def test_missing_wrapper_is_inert_and_severity_override_respected(tmp_path):
         ({"command": "uvx", "enabled": None}, "enabled"),
         ({"command": "uvx", "timeout": True}, "timeout"),
         ({"command": "uvx", "timeout": 0}, "timeout"),
+        ({"command": "uvx", "protocol": "2025-11-25"}, "protocol"),
+        ({"url": "https://docs.example.com/mcp", "protocol": None}, "protocol"),
+        ({"command": "uvx", "protocol": ["auto"]}, "protocol"),
         ({"command": "uvx", "description": []}, "description"),
         ({"command": "uvx", "type": None}, "declare command"),
         ({"command": "uvx", "env": {"COUNT": 1}}, "env"),
