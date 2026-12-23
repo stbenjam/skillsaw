@@ -185,6 +185,13 @@ RULE_GROUPS = [
         "See the [generator workflow](docs/generators.md) for copy attribution and limits.",
     ),
     (
+        "Gemini CLI",
+        ["gemini-extension-valid"],
+        "Validates `gemini-extension.json`, the manifest of a Gemini CLI extension, against "
+        "the checks Gemini's own loader makes. The extension's context files, MCP servers and "
+        "`hooks/hooks.json` also reach the shared content, security and policy rules.",
+    ),
+    (
         "Goose",
         ["goose-recipe-valid", "goose-subrecipe-references"],
         "Opt-in checks for Goose recipe metadata, parameter and extension declarations, "

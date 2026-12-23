@@ -117,6 +117,7 @@ from .json_config import (
     parse_hooks_events,
 )
 from .agent_plugin_hooks import AgentPluginHooksBlock
+from .gemini import GeminiExtensionBlock, GeminiExtensionHooksBlock, GeminiExtensionMcpBlock
 from .coderabbit import (
     CodeRabbitContentBlock,
     _CODERABBIT_FILENAME,
@@ -150,6 +151,9 @@ __all__ = [
     "ClaudeMdBlock",
     "AgentsMdBlock",
     "CodexInstructionBlock",
+    "GeminiExtensionBlock",
+    "GeminiExtensionHooksBlock",
+    "GeminiExtensionMcpBlock",
     "GeminiMdBlock",
     "GrokRuleBlock",
     "AgentMemoryBlock",

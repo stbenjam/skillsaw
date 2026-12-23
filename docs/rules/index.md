@@ -3,7 +3,7 @@
 
 # Rules Reference
 
-skillsaw includes **123** built-in rules organized into the following categories:
+skillsaw includes **124** built-in rules organized into the following categories:
 
 - [Agent Plugins](agent-plugins.md) (4 rules)
 - [agentskills.io](agentskills.md) (8 rules)
@@ -16,6 +16,7 @@ skillsaw includes **123** built-in rules organized into the following categories
 - [Cursor](cursor.md) (4 rules)
 - [Devin](devin.md) (2 rules)
 - [Ruler and Rulesync](generators.md) (2 rules)
+- [Gemini CLI](gemini.md) (1 rule)
 - [Goose](goose.md) (2 rules)
 - [Google Antigravity](antigravity.md) (4 rules)
 - [Grok Build](grok.md) (8 rules)
@@ -100,6 +101,7 @@ skillsaw includes **123** built-in rules organized into the following categories
 | [`devin-skill-valid`](devin-skill-valid.md) | Devin-native SKILL.md frontmatter must use Devin's documented field shapes | error (auto) | - | Devin |
 | [`ruler-config-valid`](ruler-config-valid.md) | Validate .ruler/ruler.toml against the Ruler 0.3.44 configuration shape | error (disabled) | - | Ruler and Rulesync |
 | [`rulesync-source-valid`](rulesync-source-valid.md) | Validate common Rulesync 32.0.0 rule frontmatter and project configuration fields | error (disabled) | - | Ruler and Rulesync |
+| [`gemini-extension-valid`](gemini-extension-valid.md) | gemini-extension.json must be a manifest Gemini CLI can load | error (auto) | - | Gemini CLI |
 | [`goose-recipe-valid`](goose-recipe-valid.md) | Goose recipe metadata, parameters and extensions must have valid shapes | error (disabled) | - | Goose |
 | [`goose-subrecipe-references`](goose-subrecipe-references.md) | Literal local Goose subrecipe paths should exist inside the lint root | warning (disabled) | - | Goose |
 | [`antigravity-config-json-valid`](antigravity-config-json-valid.md) | Antigravity registry files must decode their paths and filters correctly | error (disabled) | - | Google Antigravity |

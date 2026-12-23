@@ -150,6 +150,7 @@ nav:
     - Cursor: rules/cursor.md
     - Devin: rules/devin.md
     - Google Antigravity: rules/antigravity.md
+    - Gemini CLI: rules/gemini.md
     - Goose: rules/goose.md
     - Grok Build: rules/grok.md
     - Hooks: rules/hooks.md

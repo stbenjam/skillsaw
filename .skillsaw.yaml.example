@@ -495,6 +495,11 @@ rules:
     enabled: auto
     severity: error
 
+  # gemini-extension.json must be a manifest Gemini CLI can load
+  gemini-extension-valid:
+    enabled: auto
+    severity: error
+
   # Goose recipe metadata, parameters and extensions must have valid shapes
   goose-recipe-valid:
     enabled: false

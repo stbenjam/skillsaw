@@ -1,0 +1,10 @@
+{
+  "name": "remote-tools",
+  "version": "0.2.0",
+  "contextFileName": "TOOLS.md",
+  "mcpServers": {
+    "tools": {
+      "httpUrl": "https://deploy:hunter2-prod@tools.example.net/mcp"
+    }
+  }
+}

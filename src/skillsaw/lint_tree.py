@@ -51,6 +51,9 @@ from .blocks import (
     DevinRuleBlock,
     DevinSkillBlock,
     ExtraBlock,
+    GeminiExtensionBlock,
+    GeminiExtensionHooksBlock,
+    GeminiExtensionMcpBlock,
     GeminiMdBlock,
     GrokAgentBlock,
     GrokCommandBlock,
@@ -125,7 +128,7 @@ from .blocks.pi import PiPackageNode, PiPackageBlock
 from .discovery.pi import package_resources
 from .pi_tree import attach_pi_resources, attach_pi_projects, attach_pi_prompts
 from .goose_tree import attach_goose_recipes
-from .formats import antigravity, devin, grok, muse, cursor, zcode
+from .formats import antigravity, devin, gemini, grok, muse, cursor, zcode
 from .blocks.cursor import (
     CursorAgentBlock,
     CursorPluginNode,
@@ -2443,6 +2446,19 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
                 # content-quality rule lint structured config as text.
                 continue
             state.add_block(root, extra, ExtraBlock)
+
+    for manifest in context.gemini_extension_files():
+        extension = manifest.parent
+        block = state.add_parser_block(root, manifest, GeminiExtensionBlock)
+        state.add_parser_block(root, manifest, GeminiExtensionMcpBlock)
+        # A plugin that is also an extension shares this file; its host owns it.
+        _add_project_hooks(
+            state, root, extension / "hooks" / "hooks.json", GeminiExtensionHooksBlock
+        )
+        # Every session loads this prose, whatever the manifest calls it.
+        for name in gemini.context_file_names(block.raw_data if block else None):
+            if not gemini.escapes_extension(name):
+                state.add_block(root, extension / name, GeminiMdBlock)
 
     # Configured OpenCode instructions are ambient prose, but their
     # original semantic owner wins when a path is also a skill, command,
