@@ -62,16 +62,14 @@ Run the bump script:
 bash scripts/bump-version.sh [version]
 ```
 
-Verify the script updated `pyproject.toml`, `src/skillsaw/__init__.py`, and
-the documented install pins. The action installs its checkout by default;
-its empty `version` input stays unchanged during a release. If you pass no
-version argument, the script increments the patch version automatically.
-
-Compare the rule IDs in `.skillsaw.yaml.example` with those in
-`git show v{old_version}:.skillsaw.yaml.example`. For each new ID, set
-`since` on its rule class to the release version. Leave existing IDs alone,
-even if their files moved. Otherwise a config pinned to the previous
-release can start running a new rule on upgrade.
+Verify the script updated `pyproject.toml`, `src/skillsaw/__init__.py`,
+the documented install pins, and `since` on any rule IDs added since
+`v{old_version}` (comparing against `git show v{old_version}:.skillsaw.yaml.example`
+so existing IDs keep their original `since`, even if their files moved). The
+script exits non-zero if a new rule is missing `since` or carries an unexpected
+value. The action installs its checkout by default; its empty `version` input
+stays unchanged during a release. If you pass no version argument, the script
+increments the patch version automatically.
 
 Regenerate the files, refresh the contributor list from GitHub and check
 for stale install pins.

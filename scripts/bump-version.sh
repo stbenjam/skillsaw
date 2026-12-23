@@ -86,3 +86,128 @@ if text != original:
     print('  ' + path)
 PY
 done
+
+# Restamp `since` on rules added since tag v<current_version> so repositories
+# pinned to <current_version> do not unexpectedly enable newly shipped rules.
+# Existing rule IDs keep their original `since` even when their files moved.
+if [[ -d "$REPO_ROOT/src/skillsaw/rules/builtin" ]] \
+    && git -C "$REPO_ROOT" rev-parse --verify "refs/tags/v${current_version}^{commit}" >/dev/null 2>&1 \
+    && git -C "$REPO_ROOT" cat-file -e "v${current_version}:.skillsaw.yaml.example" 2>/dev/null; then
+    python3 - "$REPO_ROOT" "$current_version" "$new_version" <<'PY'
+import ast, re, subprocess, sys
+from pathlib import Path
+
+repo_root = Path(sys.argv[1])
+current, new = sys.argv[2], sys.argv[3]
+
+tagged_example = subprocess.check_output(
+    ["git", "-C", str(repo_root), "show", f"v{current}:.skillsaw.yaml.example"],
+    text=True,
+)
+released = set()
+in_rules = False
+for line in tagged_example.splitlines():
+    if line == "rules:":
+        in_rules = True
+        continue
+    if in_rules and line and not line[0].isspace() and not line.startswith("#"):
+        in_rules = False
+    if in_rules:
+        m = re.match(r"^  ([a-z0-9][a-z0-9-]*):\s*$", line)
+        if m:
+            released.add(m.group(1))
+
+
+def extract_rule_id(cls_node):
+    for stmt in cls_node.body:
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id == "rule_id"
+                    and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, str)
+                ):
+                    return stmt.value.value
+        elif (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.target.id == "rule_id"
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        ):
+            return stmt.value.value
+        elif isinstance(stmt, ast.FunctionDef) and stmt.name == "rule_id":
+            for sub in stmt.body:
+                if (
+                    isinstance(sub, ast.Return)
+                    and isinstance(sub.value, ast.Constant)
+                    and isinstance(sub.value.value, str)
+                ):
+                    return sub.value.value
+    return None
+
+
+def extract_since(cls_node):
+    for stmt in cls_node.body:
+        if isinstance(stmt, ast.Assign):
+            for target in stmt.targets:
+                if (
+                    isinstance(target, ast.Name)
+                    and target.id == "since"
+                    and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, str)
+                ):
+                    return stmt.lineno, stmt.value.value
+        elif (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and stmt.target.id == "since"
+            and isinstance(stmt.value, ast.Constant)
+            and isinstance(stmt.value.value, str)
+        ):
+            return stmt.lineno, stmt.value.value
+    return None, None
+
+
+problems = []
+builtin_dir = repo_root / "src" / "skillsaw" / "rules" / "builtin"
+since_re = re.compile(r"""(['"])""" + re.escape(current) + r"""\1""")
+
+for py in sorted(builtin_dir.rglob("*.py")):
+    text = py.read_text(encoding="utf-8")
+    tree = ast.parse(text, filename=str(py))
+    lines = text.splitlines(keepends=True)
+    updated_rules = []
+    for node in tree.body:
+        if not isinstance(node, ast.ClassDef) or not node.bases:
+            continue
+        rid = extract_rule_id(node)
+        if rid is None or rid in released:
+            continue
+        lineno, since_val = extract_since(node)
+        if since_val == new:
+            continue
+        if lineno is not None and since_val == current:
+            replaced, count = since_re.subn(f'"{new}"', lines[lineno - 1], count=1)
+            if count == 1:
+                lines[lineno - 1] = replaced
+                updated_rules.append(rid)
+                continue
+        rel = py.relative_to(repo_root)
+        found_desc = f"since = {since_val!r}" if since_val is not None else "no 'since' attribute"
+        problems.append(f"  {rid} ({rel}): has {found_desc}; expected {current!r} or {new!r}")
+    if updated_rules:
+        py.write_text("".join(lines), encoding="utf-8")
+        print(f"  {py} (since -> {new}: {', '.join(updated_rules)})")
+
+if problems:
+    print(
+        f"Error: new rule(s) added since v{current} could not be restamped to {new}:",
+        file=sys.stderr,
+    )
+    for item in problems:
+        print(item, file=sys.stderr)
+    sys.exit(1)
+PY
+fi
