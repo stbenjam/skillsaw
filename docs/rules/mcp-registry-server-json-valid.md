@@ -84,7 +84,7 @@ rules:
       - company-internal
 ```
 
-A self-hosted registry can also accept remotes on an internal network, as the
+A self-hosted registry can also accept remotes on private or loopback hosts, as the
 Registry's own `MCP_REGISTRY_ALLOW_PRIVATE_REMOTE_URLS` setting does:
 
 ```yaml
@@ -142,7 +142,7 @@ rules:
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `registry-types` | Additional package registryType values accepted alongside the vocabulary fixed by the document's schema version | `[]` |
-| `allow-private-remotes` | Accept remotes on private hosts, for a self-hosted registry that allows them | `false` |
+| `allow-private-remotes` | Accept remotes on private or loopback hosts, for a self-hosted registry that allows them | `false` |
 
 
 *Run `skillsaw explain mcp-registry-server-json-valid` to see this documentation and the rule's effective configuration in your terminal.*

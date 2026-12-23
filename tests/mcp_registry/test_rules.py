@@ -1087,6 +1087,18 @@ class TestMcpRegistrySchemaRule:
         assert lint_rules(repo, VALID_RULE, rule_config=options) == []
 
     @pytest.mark.parametrize(
+        ("url", "valid"), [("https://localhost/mcp", True), ("http://localhost/mcp", False)]
+    )
+    def test_allow_private_remotes_covers_loopback_but_not_http(self, tmp_path, url, valid):
+        repo = copy_fixture("mcp-registry/clean", tmp_path)
+        path, data = _load_server(repo)
+        data["remotes"][0]["url"] = url
+        _write_server(path, data)
+        options = {VALID_RULE: {"allow-private-remotes": True}}
+
+        assert (lint_rules(repo, VALID_RULE, rule_config=options) == []) is valid
+
+    @pytest.mark.parametrize(
         "host", ["8.8.8.8", "mcp.example.com", "internal.example.com", "{tenant}.example.com"]
     )
     def test_public_hostnames_are_not_private(self, host):

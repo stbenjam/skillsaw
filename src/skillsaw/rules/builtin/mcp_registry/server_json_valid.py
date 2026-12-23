@@ -668,7 +668,8 @@ def _collect_remote_semantics(
             and (
                 analyzed_remote_url is None
                 or analyzed_remote_url.scheme != "https"
-                or is_loopback_hostname(analyzed_remote_url.hostname)
+                or not allow_private
+                and is_loopback_hostname(analyzed_remote_url.hostname)
             )
         ):
             findings.record("remote-url", index)
@@ -719,7 +720,8 @@ class McpRegistryServerJsonValidRule(Rule):
             "type": "bool",
             "default": False,
             "description": (
-                "Accept remotes on private hosts, for a self-hosted registry " "that allows them"
+                "Accept remotes on private or loopback hosts, for a self-hosted registry "
+                "that allows them"
             ),
         },
     }

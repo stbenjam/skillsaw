@@ -69,7 +69,7 @@ rules:
       - company-internal
 ```
 
-A self-hosted registry can also accept remotes on an internal network, as the
+A self-hosted registry can also accept remotes on private or loopback hosts, as the
 Registry's own `MCP_REGISTRY_ALLOW_PRIVATE_REMOTE_URLS` setting does:
 
 ```yaml
