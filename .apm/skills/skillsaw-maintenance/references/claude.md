@@ -44,6 +44,11 @@ the Claude Code version pinned in `tests/claude_conformance.json`; the
   example reserved names), which the installer accepts.
 - Keep the overlap table in `docs/claude-validate.md` current.
 
+Last synced against Claude Code 2.1.357 (2026-12-23). No fixture's validator
+result changed from 2.1.319. The hook event list lives in
+`src/skillsaw/formats/claude.py`; compare it with the lifecycle table in the
+hooks reference, because the validator only warns about an unknown event.
+
 ## skillsaw rules that map
 - Plugins — package `src/skillsaw/rules/builtin/plugins/`: `claude-plugin-json-required`,
   `claude-plugin-json-valid`, `claude-plugin-naming`, `claude-plugin-readme`. (Back-compat shim:

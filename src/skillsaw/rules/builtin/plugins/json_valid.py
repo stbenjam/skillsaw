@@ -19,7 +19,7 @@ from skillsaw.lint_target import PluginNode
 from ._helpers import PLUGIN_REPO_TYPES
 
 # Manifest fields whose string values are paths to plugin components.
-# `claude plugin validate` 2.1.319 checks each for '..' and existence.
+# `claude plugin validate` 2.1.357 checks each for '..' and existence.
 _COMPONENT_PATH_FIELDS = (
     "commands",
     "agents",
@@ -28,6 +28,7 @@ _COMPONENT_PATH_FIELDS = (
     "mcpServers",
     "outputStyles",
     "lspServers",
+    "workflows",
 )
 
 # How many undeclared keys one finding names before summarizing the rest.
