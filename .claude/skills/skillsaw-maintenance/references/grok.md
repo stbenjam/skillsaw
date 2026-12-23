@@ -10,7 +10,7 @@ lifecycle hooks, its subagent frontmatter, and the plugin and marketplace files 
 installer reads.
 
 ## Upstream source(s)
-- The user guide shipped with 1.0.77: `10-hooks.md` (events, the Cursor alias table,
+- The user guide shipped with 2.0.15: `10-hooks.md` (events, the Cursor alias table,
   handler fields and "Unsupported Handler Fields", reserved environment variables,
   the matcher-per-event table). The rest is from the 1.0.13 guide:
   `12-project-rules.md` (the `.grok/` layer), `07-mcp-servers.md` (MCP sources),
@@ -23,7 +23,7 @@ installer reads.
   runner-injected value always wins)`.
 
 The docs name the events and the file locations. The hooks matrix below was verified
-against Grok Build 1.0.77 (`50ca579fa996`, stable), and the rest of this page against
+against Grok Build 2.0.15 (`f5c6f2a85b5a`), and the rest of this page against
 1.0.13 (`5e9a58528b76`), rather than taken from the docs. Method: an isolated `HOME` and
 `GROK_HOME` (the real `~/.grok` untouched) with one hook file per case under
 `$GROK_HOME/hooks/` — user scope, always trusted, so no folder-trust gate — each
@@ -59,7 +59,8 @@ is why `grok-hooks-valid` exists. Re-run that matrix before changing a rule here
     not compile.
   - *That handler*: a handler that is not an object; no `type` or a `null` one; a
     `type` outside `command`/`http`; a `command` handler with no `command` or a
-    `null` one, an `http` handler with no `url` or a `null` one; any known handler
+    `null` one, an `http` handler with no `url` or a `null` one, or a `url` Grok
+    refuses (see **HTTP handler URLs**); any known handler
     field carrying the wrong JSON type, including a `null` `failClosed`; both
     `failClosed` and `fail_closed` (a duplicate field); and an `if` whose value asks
     for something. 1.0.13 refused the whole file for the non-object handler, the
@@ -95,9 +96,22 @@ is why `grok-hooks-valid` exists. Re-run that matrix before changing a rule here
   `null` drops the handler); `env` (an object of strings). A wrong type drops that
   handler; a `null` is otherwise read as the key being absent; a key outside the table
   is tolerated, apart from `if`.
+- **HTTP handler URLs**: checked at load since 2.0.15 (`url … is refused: …; the hook
+  is not loaded`). `https://` must name a public host; `http://` and `https://` both
+  load for `localhost`, `127.0.0.0/8` and `::1`. Other schemes, relative URLs, an
+  empty host, `*.localhost` over `http://`, and private, link-local, shared, reserved
+  or multicast IPs are refused. A `$` variable in the scheme or authority defers the
+  check to run time; one in the path does not. `hook_url_problem()` in
+  `formats/grok.py` owns this and abstains on shorthand IPv4 (`127.1` loads) and
+  invalid ports.
 - **Matchers**: compiled at load with Rust's `regex` crate — verified by loading
-  `\p{L}+` and `[a-z&&[^aeiou]]`, which Python's `re` rejects, and by watching
-  `(?<=x)y` and `(a)\1` drop their groups. `""` and `"*"` are catch-alls, not patterns.
+  `\p{L}+` and `[a-z&&[^aeiou]]`, which Python's `re` rejects. Since 2.0.15 a pattern
+  that crate refuses over look-around or a numbered backreference is compiled by a
+  backtracking engine instead: `(?<=x)y`, `(?!x)y`, `(a)\1` and `(?<=a+)b` load, where
+  1.0.77 dropped their groups. `\k<n>`, `(?P=n)`, `\Z`, atomic, conditional and
+  comment groups are still refused unless look-around appears first, which hands the
+  fallback the whole pattern. skillsaw gives no verdict on a pattern with look-around
+  or a backreference (`backtracking_fallback`). `""` and `"*"` are catch-alls, not patterns.
   On `Stop` and `UserPromptSubmit` the matcher is kept in the configuration and never
   compiled, so even an uncompilable one there costs nothing.
 - **Reserved `env` keys**, stripped at load with the runner's value winning:
@@ -430,7 +444,8 @@ auto-trusted counterpart `~/.grok/plugins/` is never in a checkout.
   `LintTarget` carrying `McpConfigRole` — never a `ContentBlock`, which would lint TOML
   as prose, and never a `JsonConfigBlock`, whose hierarchy parses JSON), attached in
   `src/skillsaw/lint_tree.py`.
-- The Rust-dialect matcher check is shared with Muse Code:
+- The Rust-dialect matcher check is shared with Muse Code, which has not been
+  observed to have Grok's fallback engine:
   `rust_matcher_error` in `src/skillsaw/rules/builtin/utils.py`.
 
 ## Portable matcher evidence
