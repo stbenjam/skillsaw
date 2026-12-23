@@ -12,6 +12,10 @@ from tests.cli_runner import run_cli
 from tests.test_integration import copy_fixture
 from tests.test_rust_matcher_dialects import CASES
 
+# The pinned evidence is for Rust's ``regex`` crate. Grok Build 2.0.15 hands
+# these to a backtracking engine and loads them; Muse is not known to.
+GROK_FALLBACK = {"(?=Bash)", "[(?x)](?=foo)", r"\(?x)(?=foo)"}
+
 
 @pytest.mark.integration
 @pytest.mark.parametrize(
@@ -53,12 +57,13 @@ def test_rust_matchers_use_host_dialect_in_cli(tmp_path, host, block_type, path,
         index
         for index, group in enumerate(groups)
         if by_pattern[group["matcher"]]["skillsaw_finding"] == "warning"
+        and not (host == "grok" and group["matcher"] in GROK_FALLBACK)
     ]
     if outcome == "valid":
         assert expected == []
         assert found == []
     else:
-        assert len(found) == len(expected) == 12
+        assert len(found) == len(expected) == (9 if host == "grok" else 12)
         assert {(v["rule_id"], v["file_path"], v["severity"]) for v in found} == {
             (rule, path, "warning")
         }

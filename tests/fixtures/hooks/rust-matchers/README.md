@@ -22,6 +22,10 @@ Grok and Muse fixtures against them. Nothing here runs a hook or installs a host
   withholds a finding because extended-mode parsing is unresolved. A null finding
   therefore cannot be used as evidence of native acceptance.
 
+These rows describe Rust's `regex` crate and Grok 1.0.13. Grok 2.0.15 compiles a pattern
+that crate refuses over look-around with a backtracking engine, so the three look-around
+patterns sit in the `grok/valid` fixture while the Muse fixtures follow the pinned rows.
+
 There are 27 saved Grok controls: 13 retained their target group and 14 lost it.
 Four further controls distinguish literal flag-like text from real inline flags.
 Three existing extended-mode abstention controls make the checker limit explicit.
