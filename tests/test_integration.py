@@ -251,6 +251,26 @@ def _deduplicated_fixture_dirs():
 @pytest.mark.integration
 class TestSinglePlugin:
 
+    def test_command_and_skill_at_the_same_path_share_one_prose_view(self, tmp_path):
+        repo = copy_fixture("single-plugin/version-string", tmp_path)
+        command = repo / "commands" / "SKILL.md"
+        command.parent.mkdir()
+        command.write_text("Create a directory, then open the folder. Try to handle errors.\n")
+
+        result = run_lint(
+            repo,
+            "--rule",
+            "agentskill-valid",
+            "--rule",
+            "content-weak-language",
+            "--rule",
+            "content-inconsistent-terminology",
+        )
+        found = by_rule(result)
+        assert len(found["agentskill-valid"]) == 1
+        assert len(found["content-weak-language"]) == 1
+        assert "content-inconsistent-terminology" not in found
+
     @pytest.mark.parametrize(
         ("fixture", "expected_errors"),
         [("version-string", 0), ("version-number", 1)],
@@ -1320,6 +1340,49 @@ class TestAgentskills:
         assert [
             (violation["rule_id"], violation["file_path"]) for violation in violations(result)
         ] == [("agentskill-name", relative)]
+
+    @pytest.mark.parametrize("also_command", [False, True])
+    def test_linked_skill_entrypoint_is_validated_once(self, tmp_path, also_command):
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        workflow = repo / ".agents/workflows/review.md"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text(
+            "---\nname: review\n---\n\nTry to handle errors gracefully if possible.\n"
+        )
+        if also_command:
+            command = repo / ".zcode/commands/review.md"
+            command.parent.mkdir(parents=True)
+            command.symlink_to(workflow)
+        for host in (".claude", ".codex"):
+            skill = repo / host / "skills/review/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.symlink_to(workflow)
+
+        result = run_lint(repo, "--rule", "agentskill-valid")
+        assert [(v["file_path"], v["message"]) for v in violations(result)] == [
+            (".claude/skills/review/SKILL.md", "Missing required 'description' field")
+        ]
+
+        prose = run_lint(repo, "--rule", "content-weak-language")
+        owner = ".zcode/commands/review.md" if also_command else ".claude/skills/review/SKILL.md"
+        assert {v["file_path"] for v in violations(prose)} == {owner}
+
+    @pytest.mark.parametrize("package, host", [("", ".gemini"), ("services/web", ".codex")])
+    def test_new_tool_links_keep_the_original_skill_path(self, tmp_path, package, host):
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        original = repo / package / ".agent/skills/review"
+        original.mkdir(parents=True)
+        skill = original / "SKILL.md"
+        skill.write_text("---\nname: Bad_Name\ndescription: Review the changes.\n---\n")
+        link = repo / package / host / "skills/review"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(original, target_is_directory=True)
+
+        result = run_lint(repo, "--rule", "agentskill-name")
+        assert [v["file_path"] for v in violations(result)] == [skill.relative_to(repo).as_posix()]
+        fixed = run_cli(["fix", repo, "--rule", "agentskill-name"])
+        assert fixed.returncode == 0, fixed.stderr
+        assert not violations(run_lint(repo, "--rule", "agentskill-name"))
 
     def test_clean_agentskills_passes(self, tmp_path):
         repo = copy_fixture("agentskills/clean", tmp_path)

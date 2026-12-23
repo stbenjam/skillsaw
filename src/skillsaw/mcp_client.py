@@ -19,6 +19,7 @@ This module adds the inspector policy skillsaw needs on top of the SDK:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -422,6 +423,10 @@ def _translate_error(
 ) -> McpError:
     if budget.fatal_error is not None:
         return budget.fatal_error
+    # The SDK can cancel a request after our transport records a fatal
+    # budget error. Otherwise let the caller's deadline or Ctrl-C unwind.
+    if isinstance(exc, asyncio.CancelledError):
+        raise exc
     leaves = _iter_leaf_exceptions(exc)
     for leaf in leaves:
         if isinstance(leaf, McpError):

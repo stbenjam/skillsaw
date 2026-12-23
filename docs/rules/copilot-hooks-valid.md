@@ -30,6 +30,8 @@ reviewed, [`hooks-prohibited`](hooks-prohibited.md).
 These stop a file or a hook from working and are errors:
 
 - Invalid JSON (comments and trailing commas are accepted), or a document or `hooks` value that is not an object.
+- A `version` other than the number `1`. Copilot rejects the entire file.
+- An unknown event name. Its handlers never run unless the installed client supports the event.
 - An event whose value is not an array, or a handler that is not an object.
 - A `type` other than `command`, `http` or `prompt`. A missing `type` means
   `command`.
@@ -37,10 +39,8 @@ These stop a file or a hook from working and are errors:
   `command` or `exec`, an HTTP handler needs `url`, and a prompt handler needs
   `prompt`.
 
-These are warnings: an event name Copilot does not document, an event placed
-outside `hooks`, a `version`
-other than `1`, a file with no `hooks` object, and a `prompt` handler on an
-event other than `sessionStart`.
+The rule warns about an event placed outside `hooks`, a file with no
+`hooks` object, and a `prompt` handler on an event other than `sessionStart`.
 
 A missing `version` is reported at `info`. Copilot's reference requires
 `"version": 1`, while VS Code still reads files without it as its older hook

@@ -52,3 +52,12 @@ def test_documented_skillsaw_floor_is_installable():
         f"version {'.'.join(map(str, project))} — no release can satisfy it "
         "until the version catches up"
     )
+
+
+def test_mcp_extras_require_the_http_event_size_limit():
+    """streamable_http_client gained max_sse_event_size in mcp 2.3."""
+    import tomllib
+
+    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text())["project"]
+    for extra in ("mcp", "test", "dev"):
+        assert "mcp>=2.3,<3" in project["optional-dependencies"][extra]

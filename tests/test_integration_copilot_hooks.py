@@ -43,6 +43,7 @@ def test_malformed_hook_files_are_reported(tmp_path):
     (broken,) = [item for item in found if item[0] == "broken.json"]
     assert broken[1] == "error" and broken[2].startswith("Invalid JSON")
     assert [item for item in found if item[0] != "broken.json"] == [
+        ("handlers.json", "error", "'version' must be the number 1, got '1'"),
         (
             "handlers.json",
             "error",
@@ -62,19 +63,13 @@ def test_malformed_hook_files_are_reported(tmp_path):
         ),
         (
             "handlers.json",
-            "warning",
-            "'version' must be the number 1, got '1'",
+            "error",
+            "Unknown hook event beforeTool — check the spelling or list a newer event under 'extra-events'",
         ),
         (
             "handlers.json",
             "warning",
             "Prompt handler only runs on sessionStart, so Copilot ignores it here: preToolUse[4]",
-        ),
-        (
-            "handlers.json",
-            "warning",
-            "Unknown hook event beforeTool — Copilot does not document it, so its handlers "
-            "may never run. List a newer event under 'extra-events'",
         ),
         (
             "misplaced.json",
@@ -87,6 +82,25 @@ def test_malformed_hook_files_are_reported(tmp_path):
             "Hook event outside the 'hooks' object never runs: sessionEnd, sessionStart",
         ),
     ]
+
+
+@pytest.mark.parametrize("extra", ["42", "beforeTool", "[{}]"])
+def test_bad_extra_events_preserve_hook_diagnostics(tmp_path, extra):
+    repo = copy("invalid", tmp_path)
+    (repo / ".skillsaw.yaml").write_text(f"rules:\n  {RULE}:\n    extra-events: {extra}\n")
+    found = findings(lint(repo), RULE)
+    assert any("Unknown hook event beforeTool" in message for *_, message in found)
+    assert any("Hook handler has nothing to run" in message for *_, message in found)
+
+
+@pytest.mark.parametrize("version, valid", [(1.0, True), (True, False), (2, False)])
+def test_version_is_the_json_number_one(tmp_path, version, valid):
+    repo = copy("valid", tmp_path)
+    hook = repo / ".github/hooks/session.json"
+    data = json.loads(hook.read_text())
+    hook.write_text(json.dumps({**data, "version": version}))
+    result = run_cli(["lint", repo, "--rule", RULE])
+    assert result.returncode == (0 if valid else 1)
 
 
 def test_configuration_enables_accepts_and_escalates(tmp_path):

@@ -461,6 +461,16 @@ class _TreeBuildState:
         elif issubclass(block_cls, McpBlock):
             self.mcp_paths.add(resolved)
 
+    def add_skill_entrypoint(self, node: SkillNode) -> None:
+        """Keep one skill parser even when another host reads the file as a command."""
+        path = node.path / "SKILL.md"
+        resolved = self.resolve_repo_path(path)
+        if resolved in self.seen:
+            node.entrypoint_alias = True
+            self.add_parser_block(node, path, SkillBlock)
+        else:
+            self.add_block(node, path, SkillBlock)
+
     def add_skill_references(
         self,
         skill_node: LintTarget,
@@ -686,7 +696,7 @@ def _attach_apm_skills(
         ):
             continue
         skill_node = SkillNode(path=skill_path)
-        state.add_block(skill_node, skill_path / "SKILL.md", SkillBlock)
+        state.add_skill_entrypoint(skill_node)
         state.add_skill_references(skill_node, skill_path)
         apm_node.children.append(skill_node)
 
@@ -2255,8 +2265,10 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
             continue
         native_devin = not is_snapshot_skill and devin.is_devin_native_skill_dir(skill_path)
         skill_node = DevinSkillNode(path=skill_path) if native_devin else SkillNode(path=skill_path)
-        block_cls = DevinSkillBlock if native_devin else SkillBlock
-        state.add_block(skill_node, skill_path / "SKILL.md", block_cls)
+        if native_devin:
+            state.add_block(skill_node, skill_path / "SKILL.md", DevinSkillBlock)
+        else:
+            state.add_skill_entrypoint(skill_node)
         # Contained against the owning package: rules both read and
         # rewrite these files, so a symlink here is a read *and* a write
         # outside the checkout.

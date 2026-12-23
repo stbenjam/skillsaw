@@ -8,7 +8,7 @@ from skillsaw.context import RepositoryContext, RepositoryType
 from skillsaw.lint_target import SkillNode
 from skillsaw.rule import Rule, RuleViolation, Severity
 
-#: Fields Claude Code reads only in their hyphenated spelling, with the value
+#: Canonical fields and the value
 #: it assumes when the field is absent. From
 #: https://code.claude.com/docs/en/skills; running Claude Code 2.1.354 showed
 #: it ignoring other spellings of ``allowed-tools``, ``user-invocable`` and
@@ -21,12 +21,14 @@ _FIELDS = {
     "disable-model-invocation": False,
     "user-invocable": True,
 }
+# Claude Code also enforces this exact spelling on skills and commands.
+_ALIASES = {"disallowedTools": "disallowed-tools"}
 _BY_LETTERS = {field.replace("-", ""): field for field in _FIELDS}
 
 
 def _intended_field(key: Any) -> Optional[str]:
     """The Claude Code field *key* misspells, or ``None``."""
-    if not isinstance(key, str) or key in _FIELDS:
+    if not isinstance(key, str) or key in _FIELDS or key in _ALIASES:
         return None
     return _BY_LETTERS.get(key.replace("-", "").replace("_", "").lower())
 
@@ -85,11 +87,12 @@ class ClaudeFrontmatterSpellingRule(Rule):
 
     def _check_block(self, block: Any) -> List[RuleViolation]:
         frontmatter = {entry.name: entry.value for entry in block.find(FrontmatterField)}
+        present = {_ALIASES.get(key, key) for key in frontmatter}
         ignored = [
             (key, field)
             for key, value in frontmatter.items()
             if (field := _intended_field(key)) is not None
-            and field not in frontmatter
+            and field not in present
             and not _restates_default(field, value)
         ]
         if not ignored:

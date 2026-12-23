@@ -47,6 +47,11 @@ job holds unrelated credentials, unset them or run under a minimal environment
 (for example `env -i PATH="$PATH" skillsaw ...`). In CI, lint a committed
 `skillsaw pull` directory instead.
 
+When you lint a live server or a pulled snapshot at its root, security
+rules ignore inline `skillsaw-disable` comments in the served files.
+This includes resources listed in the snapshot even if the pull failed
+before it saved `SKILL.md`. Your rule configuration still applies.
+
 ## Problems with a server
 
 Some things are wrong with the server, not with any skill, and only fetching can
@@ -86,8 +91,8 @@ refuses URIs that would land outside the output directory, executes nothing it
 fetched, and keeps bytes that fail verification so they are still linted. It is
 bounded per server: `--mcp-max-skills` caps the skills listed, `--mcp-max-bytes`
 caps every response read (listing pages, directory reads and files), and
-`--mcp-timeout` caps each request. When the server answers HTTP 429 or 503, the
-fetch retries within that timeout.
+`--mcp-timeout` caps each request, including retries for HTTP 429 or 503.
+The total time limit per server is 20 times the request timeout.
 
 ## Servers behind auth
 
@@ -127,4 +132,6 @@ which records each server's `skills/list` entries and the problems the fetch
 met. A stdio server's directory is named for what its command starts
 (`npx -y @acme/skills-server` becomes `skills-server`), an HTTP server's for its
 host, and a configured server's for its name in the config. Pulling again
-replaces an earlier snapshot, but never a directory holding anything else.
+removes the earlier snapshot before fetching. If all servers fail, the
+previous files are gone. Use a fresh output directory to keep them.
+A directory holding anything outside the snapshot is never replaced.
