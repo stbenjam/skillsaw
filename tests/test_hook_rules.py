@@ -287,6 +287,39 @@ def test_missing_hooks_key(plugin_with_missing_hooks_key):
     assert "'hooks' key" in violations[0].message
 
 
+@pytest.mark.parametrize(
+    "data, valid",
+    [
+        ({"modules": ["./register.js"], "hooks": {}}, True),
+        ({"modules": [], "hooks": {}}, True),
+        ({"modules": []}, False),
+        ({"modules": None}, False),
+        ({"modules": "register.js", "hooks": {}}, False),
+        ({"modules": [1]}, False),
+        ({"modules": [" "]}, False),
+        ({"modules": ["a.js", "b.js"]}, False),
+        ({"modules": ["./register.js"], "hooks": None}, False),
+    ],
+)
+def test_hook_module_shape(temp_dir, data, valid):
+    context = RepositoryContext(_make_hooks_plugin(temp_dir, data))
+    found = ClaudeHooksValidRule().check(context)
+    assert len(found) == (0 if valid else 1)
+
+
+def test_malformed_modules_keep_visible_paths_and_hook_errors(temp_dir):
+    data = {"modules": ["./run.js", 2], "hooks": {"BadEvent": []}}
+    context = RepositoryContext(_make_hooks_plugin(temp_dir, data))
+    messages = [v.message for v in ClaudeHooksValidRule().check(context)]
+    assert len(messages) == 2
+    assert any("modules" in m for m in messages)
+    assert any("BadEvent" in m for m in messages)
+    rule = HooksProhibitedRule({"allowlist": ["./run.js"]})
+    assert [v.message for v in rule.check(context)] == [
+        "Hook module: non-allowlisted module — 'module:./run.js'"
+    ]
+
+
 def test_invalid_event_type(plugin_with_invalid_event_type):
     """Test that invalid event types are detected"""
     context = RepositoryContext(plugin_with_invalid_event_type)

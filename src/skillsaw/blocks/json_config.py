@@ -545,6 +545,14 @@ class ClaudeHooksBlock(HooksBlock):
     gets: both hosts read it, and its established results are Claude's.
     """
 
+    @property
+    def module_paths(self) -> List[str]:
+        """Inventory each declared path even when another entry is malformed."""
+        modules = (self.raw_data or {}).get("modules")
+        if not isinstance(modules, list):
+            return []
+        return [path for path in modules if isinstance(path, str) and path.strip()]
+
 
 @dataclass(eq=False)
 class CodexHooksBlock(HooksBlock):

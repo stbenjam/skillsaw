@@ -251,6 +251,22 @@ def _deduplicated_fixture_dirs():
 @pytest.mark.integration
 class TestSinglePlugin:
 
+    def test_hook_module_is_valid_and_requires_policy_approval(self, tmp_path):
+        repo = copy_fixture("single-plugin/hook-module", tmp_path)
+        args = ("--rule", "claude-hooks-valid", "--rule", "hooks-prohibited")
+        found = violations(run_lint(repo, *args))
+        assert [(v["rule_id"], v["file_path"], v["message"]) for v in found] == [
+            (
+                "hooks-prohibited",
+                "hooks/hooks.json",
+                "Hook module: hooks are prohibited — 'module:./register.js'",
+            )
+        ]
+        (repo / ".skillsaw.yaml").write_text(
+            'rules:\n  hooks-prohibited:\n    allowlist: ["module:./register.js"]\n'
+        )
+        assert not violations(run_lint(repo, *args))
+
     def test_command_and_skill_at_the_same_path_share_one_prose_view(self, tmp_path):
         repo = copy_fixture("single-plugin/version-string", tmp_path)
         command = repo / "commands" / "SKILL.md"
