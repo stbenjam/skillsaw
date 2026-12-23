@@ -290,7 +290,8 @@ class RepositoryScanMixin:
         from .formats.mcp_skills import SNAPSHOT_FILENAME, snapshot_contents
 
         self._load_mcp_snapshot()
-        protected: Set[Path] = set()
+        protected_resolved: Set[Path] = set()
+        protected_lexical: Set[Path] = set()
         seen_roots: Set[Path] = set()
 
         def add_snapshot_files(snap_root: Path, files: Set[str] | frozenset[str]) -> None:
@@ -298,9 +299,12 @@ class RepositoryScanMixin:
             if resolved_snap is None:
                 return
             for rel in files:
+                lexical = Path(os.path.normpath(str(resolved_snap / rel)))
+                if lexical.is_relative_to(resolved_snap):
+                    protected_lexical.add(lexical)
                 resolved = contained_resolve(resolved_snap / rel, resolved_snap)
                 if resolved is not None:
-                    protected.add(resolved)
+                    protected_resolved.add(resolved)
 
         resolved_root = safe_resolve(self.root_path)
         if resolved_root is not None:
@@ -329,7 +333,8 @@ class RepositoryScanMixin:
             _, files = snapshot_contents(resolved_snap)
             add_snapshot_files(resolved_snap, files)
 
-        self._mcp_snapshot_protected_resolved = frozenset(protected)
+        self._mcp_snapshot_protected_resolved = frozenset(protected_resolved)
+        self._mcp_snapshot_protected_lexical = frozenset(protected_lexical)
 
     def mcp_snapshot_skills(self) -> List[Path]:
         """Cached skill directories declared by a root ``mcp-skills-snapshot.json``."""
@@ -339,10 +344,20 @@ class RepositoryScanMixin:
     def is_mcp_snapshot_file(self, path: Path) -> bool:
         """Whether a server supplied this file, even in a partial or nested snapshot."""
         self._load_mcp_snapshot_protected_files()
-        if not self._mcp_snapshot_protected_resolved:
+        if not self._mcp_snapshot_protected_resolved and not self._mcp_snapshot_protected_lexical:
             return False
         resolved = self.resolve_path(path)
-        return resolved is not None and resolved in self._mcp_snapshot_protected_resolved
+        if resolved is not None and resolved in self._mcp_snapshot_protected_resolved:
+            return True
+        # Also match the lexical path (resolved parent + filename) so an
+        # inventoried snapshot entry replaced with a symlink cannot re-enable
+        # inline security suppressions.
+        resolved_parent = self.resolve_path(path.parent)
+        if resolved_parent is not None:
+            lexical = Path(os.path.normpath(str(resolved_parent / path.name)))
+            if lexical in self._mcp_snapshot_protected_lexical:
+                return True
+        return False
 
     def is_mcp_snapshot_skill(self, path: Path) -> bool:
         """Whether *path* is an Agent Skill declared by a root MCP snapshot."""

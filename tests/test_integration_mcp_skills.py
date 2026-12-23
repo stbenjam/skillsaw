@@ -2161,6 +2161,21 @@ class TestHttpEncodingAndChunkedSizeCaps:
             ctx = RepositoryContext(snap)
             assert ctx.is_mcp_snapshot_file(sym_snap / "127.0.0.1" / "evil" / "SKILL.md")
 
+            # Replacing an inventoried snapshot file with a symlink to another
+            # in-repo file must still keep inline security suppressions blocked.
+            other = repo / "other.md"
+            other.write_bytes(evil)
+            snap_file = snap / "127.0.0.1" / "evil" / "SKILL.md"
+            orig_bytes = snap_file.read_bytes()
+            snap_file.unlink()
+            snap_file.symlink_to(other)
+            try:
+                repo_ctx = RepositoryContext(repo)
+                assert repo_ctx.is_mcp_snapshot_file(snap_file)
+            finally:
+                snap_file.unlink()
+                snap_file.write_bytes(orig_bytes)
+
         # Linting from the snapshot root, the enclosing repository, and a
         # snapshot subdirectory all ignore inline security suppressions.
         for target in (snap, repo, snap / "127.0.0.1"):

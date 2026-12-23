@@ -277,10 +277,17 @@ def _build_http_client(
     transport_base: Any = httpx2.AsyncBaseTransport
 
     class _CountedStream(byte_stream_base):
-        def __init__(self, inner: Any, *, deadline: Optional[float] = None):
+        def __init__(
+            self,
+            inner: Any,
+            *,
+            deadline: Optional[float] = None,
+            max_response_bytes: Optional[int] = None,
+        ):
             self._inner = inner
             self._received = 0
             self._deadline = deadline
+            self._max_response_bytes = max_response_bytes
 
         async def __aiter__(self):
             ait = self._inner.__aiter__()
@@ -304,10 +311,13 @@ def _build_http_client(
                     else:
                         chunk = await ait.__anext__()
                     self._received += len(chunk)
-                    if self._received > MAX_MESSAGE_BYTES:
+                    if (
+                        self._max_response_bytes is not None
+                        and self._received > self._max_response_bytes
+                    ):
                         raise McpSizeError(
                             f"the response to {current_method[0]} exceeded "
-                            f"{MAX_MESSAGE_BYTES} bytes"
+                            f"{self._max_response_bytes} bytes"
                         )
                     budget.charge(len(chunk))
                     yield chunk
@@ -418,7 +428,11 @@ def _build_http_client(
                 return httpx2.Response(
                     status_code=status,
                     headers=response.headers,
-                    stream=_CountedStream(response.stream, deadline=deadline if is_post else None),
+                    stream=_CountedStream(
+                        response.stream,
+                        deadline=deadline if is_post else None,
+                        max_response_bytes=MAX_MESSAGE_BYTES if is_post else None,
+                    ),
                     extensions=response.extensions,
                 )
 

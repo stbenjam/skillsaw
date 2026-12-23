@@ -1420,6 +1420,10 @@ class TestAgentskills:
         command = repo / ".claude/commands/foo.md"
         command.parent.mkdir(parents=True)
         command.symlink_to(Path("../skills/foo/SKILL.md"))
+        # A second symlinked skill alias must not duplicate the kept real file.
+        codex_alias = repo / ".codex/skills/foo/SKILL.md"
+        codex_alias.parent.mkdir(parents=True)
+        codex_alias.symlink_to(Path("../../../.claude/skills/foo/SKILL.md"))
 
         result = run_lint(repo, "--rule", "content-unclosed-fence")
         found = violations(result)

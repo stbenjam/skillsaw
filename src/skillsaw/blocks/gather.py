@@ -87,7 +87,11 @@ def dedupe_editorial_views(items, *, block_of, key):
         for item in items
         if (
             (not is_alias(item) and key(item) not in prefer_real_alias)
-            or (is_alias(item) and key(item) not in originals)
+            or (
+                is_alias(item)
+                and key(item) not in originals
+                and (key(item) not in prefer_real_alias or not is_symlink_view(item))
+            )
         )
     ]
 
