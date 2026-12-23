@@ -10,6 +10,7 @@ import re
 from typing import Any, List
 
 from skillsaw.paths import is_absolute_path
+from skillsaw.utils import is_finite_number
 
 EXTENSION_MANIFEST = "gemini-extension.json"
 TOOL_DIR_NAME = ".gemini"
@@ -20,6 +21,17 @@ EXTENSION_NAME = re.compile(r"[a-zA-Z0-9-]+")
 
 #: One of these must name how to reach an MCP server.
 MCP_TRANSPORT_FIELDS = ("command", "url", "httpUrl", "tcp")
+
+
+def has_transport(server: dict) -> bool:
+    """Whether *server* names a transport Gemini can use.
+
+    Every field takes a non-blank string, and ``tcp`` also takes a port number.
+    """
+    if is_finite_number(server.get("tcp")):
+        return True
+    values = (server.get(field) for field in MCP_TRANSPORT_FIELDS)
+    return any(isinstance(value, str) and value.strip() for value in values)
 
 
 def context_file_names(manifest: Any) -> List[str]:

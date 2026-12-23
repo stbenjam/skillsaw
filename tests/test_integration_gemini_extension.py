@@ -6,6 +6,9 @@ from pathlib import Path
 
 import pytest
 
+from skillsaw.blocks import ContentBlock, GeminiMdBlock
+from skillsaw.context import RepositoryContext
+
 from .cli_runner import run_cli
 
 pytestmark = pytest.mark.integration
@@ -90,7 +93,9 @@ def test_extension_files_reach_the_shared_rules(tmp_path):
     assert "remote/gemini-extension.json" in {name for name, *_ in prohibited}
 
 
-@pytest.mark.parametrize("text", ["{not json", "[]", '"text"'])
+@pytest.mark.parametrize(
+    "text", ["{not json", "[]", '"text"', '{"name": "a", "version": "1.0.0", "x": NaN}']
+)
 def test_unreadable_manifest_is_one_finding(tmp_path, text):
     (tmp_path / "gemini-extension.json").write_text(text, encoding="utf-8")
     report = lint(tmp_path)
@@ -105,3 +110,28 @@ def test_templates_installed_copies_and_excluded_manifests_are_left_alone(tmp_pa
     shutil.copytree(source / "search", tmp_path / "excluded" / "search")
     (tmp_path / ".skillsaw.yaml").write_text('exclude: ["excluded/**"]\n', encoding="utf-8")
     assert lint(tmp_path)["violations"] == []
+
+
+@pytest.mark.parametrize(
+    "server, usable",
+    [
+        ({"command": " "}, False),
+        ({"command": ["node", "server.js"]}, False),
+        ({"tcp": True}, False),
+        ({"tcp": 8080}, True),
+        ({"url": "https://tools.example.com/sse"}, True),
+    ],
+)
+def test_transport_must_be_a_usable_value(tmp_path, server, usable):
+    manifest = {"name": "tools", "version": "1.0.0", "mcpServers": {"tools": server}}
+    (tmp_path / "gemini-extension.json").write_text(json.dumps(manifest), encoding="utf-8")
+    messages = [message for *_, message in findings(lint(tmp_path), RULE)]
+    assert ("no transport" in " ".join(messages)) is not usable
+
+
+def test_content_paths_do_not_reclassify_extension_files(tmp_path):
+    repo = copy("extension-valid", tmp_path)
+    context = RepositoryContext(repo, content_paths=["**/*"])
+    names = {block.path.name: type(block) for block in context.lint_tree.find(ContentBlock)}
+    assert names["RELEASES.md"] is GeminiMdBlock
+    assert not {"gemini-extension.json", "hooks.json"} & set(names)

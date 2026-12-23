@@ -112,7 +112,7 @@ class GeminiExtensionValidRule(Rule):
             shown = safe_display(name)
             if not isinstance(server, dict):
                 yield f"MCP server '{shown}' must be an object", None
-            elif not any(server.get(field) for field in gemini.MCP_TRANSPORT_FIELDS):
+            elif not gemini.has_transport(server):
                 yield (
                     f"MCP server '{shown}' has no transport — set 'command' for a local server "
                     "or 'url' for a remote one",

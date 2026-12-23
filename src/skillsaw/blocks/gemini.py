@@ -14,6 +14,9 @@ class GeminiExtensionBlock(JsonConfigBlock):
     """``gemini-extension.json``, the manifest at an extension's root."""
 
     category: str = "gemini-extension"
+    # ``JSON.parse`` refuses ``NaN`` and keeps the last of two equal keys.
+    strict_json: ClassVar[bool] = True
+    duplicate_keys_fatal: ClassVar[bool] = False
 
     def tree_label(self) -> str:
         return f"{self.path.name} (gemini extension)"
@@ -30,6 +33,8 @@ class GeminiExtensionMcpBlock(McpBlock):
 
     allow_bare_server_map: ClassVar[bool] = False
     claude_builtins_reserved: ClassVar[bool] = False
+    strict_json: ClassVar[bool] = True
+    duplicate_keys_fatal: ClassVar[bool] = False
     connection_url_keys: ClassVar[Tuple[str, ...]] = ("url", "httpUrl")
     credential_maps: ClassVar[Tuple[Tuple[str, bool], ...]] = (
         ("env", False),

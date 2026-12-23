@@ -2422,6 +2422,19 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
     attach_generator_sources(state)
     attach_generator_configs(state)
 
+    for manifest in context.gemini_extension_files():
+        extension = manifest.parent
+        block = state.add_parser_block(root, manifest, GeminiExtensionBlock)
+        state.add_parser_block(root, manifest, GeminiExtensionMcpBlock)
+        # A plugin that is also an extension shares this file; its host owns it.
+        _add_project_hooks(
+            state, root, extension / "hooks" / "hooks.json", GeminiExtensionHooksBlock
+        )
+        # Every session loads this prose, whatever the manifest calls it.
+        for name in gemini.context_file_names(block.raw_data if block else None):
+            if not gemini.escapes_extension(name):
+                state.add_block(root, extension / name, GeminiMdBlock)
+
     # --- Extra content paths from config ---
     # User-configured content paths plus globs contributed by detected
     # plugin repo types; the ``seen`` set dedupes any overlap.
@@ -2446,19 +2459,6 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
                 # content-quality rule lint structured config as text.
                 continue
             state.add_block(root, extra, ExtraBlock)
-
-    for manifest in context.gemini_extension_files():
-        extension = manifest.parent
-        block = state.add_parser_block(root, manifest, GeminiExtensionBlock)
-        state.add_parser_block(root, manifest, GeminiExtensionMcpBlock)
-        # A plugin that is also an extension shares this file; its host owns it.
-        _add_project_hooks(
-            state, root, extension / "hooks" / "hooks.json", GeminiExtensionHooksBlock
-        )
-        # Every session loads this prose, whatever the manifest calls it.
-        for name in gemini.context_file_names(block.raw_data if block else None):
-            if not gemini.escapes_extension(name):
-                state.add_block(root, extension / name, GeminiMdBlock)
 
     # Configured OpenCode instructions are ambient prose, but their
     # original semantic owner wins when a path is also a skill, command,
