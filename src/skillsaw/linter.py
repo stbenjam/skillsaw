@@ -1118,6 +1118,13 @@ class Linter:
         file_line = violation.file_line
         if file_line is None:
             return False
+        if violation.rule_id in SECURITY_RULE_IDS and any(
+            violation.file_path.is_relative_to(skill)
+            for skill in self.context.mcp_snapshot_skills()
+        ):
+            # The server wrote this file, so its own directives must not hide
+            # a payload from the user who fetched it to check.
+            return False
         smap = self._get_suppression_map(violation.file_path)
         if smap is None:
             return False
