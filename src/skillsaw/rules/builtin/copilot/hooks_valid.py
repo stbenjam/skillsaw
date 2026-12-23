@@ -13,6 +13,10 @@ from skillsaw.rule import Rule, RuleViolation, Severity
 #: How many locations or names a consolidated finding lists.
 _MAX_EXAMPLES = 4
 
+_ALL_PAYLOAD_FIELDS = frozenset(
+    key for fields in copilot.HOOK_PAYLOAD_FIELDS.values() for key in fields
+)
+
 _Finding = Tuple[str, Optional[Severity]]
 
 
@@ -116,6 +120,7 @@ class CopilotHooksValidRule(Rule):
 
         not_arrays: List[str] = []
         not_objects: List[str] = []
+        hybrid_entries: List[str] = []
         bad_types: List[str] = []
         no_payload: List[str] = []
         unsupported_prompts: List[str] = []
@@ -124,6 +129,13 @@ class CopilotHooksValidRule(Rule):
             if not isinstance(entries, list):
                 not_arrays.append(name)
                 continue
+            for index, entry in enumerate(entries):
+                if (
+                    isinstance(entry, dict)
+                    and isinstance(entry.get("hooks"), list)
+                    and any(key in entry for key in _ALL_PAYLOAD_FIELDS)
+                ):
+                    hybrid_entries.append(f"{name}[{index}]")
             for where, handler in self._handlers(name, entries):
                 if not isinstance(handler, dict):
                     not_objects.append(where)
@@ -143,6 +155,12 @@ class CopilotHooksValidRule(Rule):
             yield f"Hook event must hold an array of handlers: {_examples(not_arrays)}", None
         if not_objects:
             yield f"Hook handler must be an object: {_examples(not_objects)}", None
+        if hybrid_entries:
+            yield (
+                "Hook entry mixes a 'hooks' group with top-level handler fields: "
+                f"{_examples(hybrid_entries)}",
+                None,
+            )
         if bad_types:
             accepted = ", ".join(copilot.HOOK_PAYLOAD_FIELDS)
             yield f"Unknown handler type, expected {accepted}: {_examples(bad_types)}", None
