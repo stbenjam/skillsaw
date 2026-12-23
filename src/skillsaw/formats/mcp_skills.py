@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import unquote
 
-from ..paths import contained_resolve, safe_resolve
+from ..paths import BASELINE_FILENAME, CONFIG_FILENAMES, contained_resolve, safe_resolve
 
 EXTENSION_ID = "io.modelcontextprotocol/skills"
 SKILL_SCHEME = "skill"
@@ -57,6 +57,15 @@ _WINDOWS_DEVICES = frozenset(
 )
 
 
+#: Names that tools act on rather than read: a served ``.git`` directory makes
+#: the snapshot a repository whose config runs commands, and a served skillsaw
+#: config or baseline would steer the lint of the files beside it. Compared
+#: case-folded, as case-insensitive filesystems resolve them.
+_CONTROL_NAMES = frozenset(
+    name.casefold() for name in (".git", BASELINE_FILENAME, *CONFIG_FILENAMES)
+)
+
+
 def _windows_device(name: str) -> bool:
     return name.split(".", 1)[0].rstrip(" ").lower() in _WINDOWS_DEVICES
 
@@ -83,7 +92,8 @@ def _safe_segment(segment: str) -> Optional[str]:
     as an alternate data stream, ``NUL`` or ``con.md`` as a device, refuses
     ``*?"<>|`` in names, and drops trailing dots and spaces — so ``.. ``
     would become ``..``. Those spellings are refused on every platform so a
-    snapshot means the same thing wherever it is read.
+    snapshot means the same thing wherever it is read. Names in
+    :data:`_CONTROL_NAMES` are refused at any depth.
     """
     decoded = unquote(segment)
     if decoded in ("", ".", ".."):
@@ -91,6 +101,8 @@ def _safe_segment(segment: str) -> Optional[str]:
     if any(ch in decoded for ch in '/\\\x00:*?"<>|'):
         return None
     if decoded != decoded.rstrip(". ") or _windows_device(decoded):
+        return None
+    if decoded.casefold() in _CONTROL_NAMES:
         return None
     if any(ord(ch) < 0x20 or ord(ch) == 0x7F or 0xD800 <= ord(ch) <= 0xDFFF for ch in decoded):
         return None  # control characters, or lone surrogates no filesystem can encode

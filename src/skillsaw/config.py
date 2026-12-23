@@ -11,7 +11,7 @@ import yaml
 from pathlib import Path
 from typing import Dict, Any, Optional, List, Tuple, TYPE_CHECKING
 from dataclasses import dataclass, field
-from skillsaw.paths import safe_resolve
+from skillsaw.paths import CONFIG_FILENAMES, safe_resolve
 from skillsaw.formats.codex_instructions import CodexInstructionOptions
 from skillsaw.utils import commented_key_line, read_yaml_commented
 
@@ -777,12 +777,7 @@ def find_config(start_path: Path) -> Optional[Path]:
     # ``/`` (common in containers where the repo is mounted at the root) is
     # still found.  ``current.parents`` does not include ``current`` itself.
     for directory in (current, *current.parents):
-        for name in (
-            ".skillsaw.yaml",
-            ".skillsaw.yml",
-            ".claudelint.yaml",
-            ".claudelint.yml",
-        ):
+        for name in CONFIG_FILENAMES:
             config_file = directory / name
             if config_file.exists():
                 return config_file
