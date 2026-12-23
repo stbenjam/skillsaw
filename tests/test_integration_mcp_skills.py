@@ -2165,3 +2165,63 @@ class TestHttpEncodingAndChunkedSizeCaps:
             assert lint_res.returncode == 1, target
             rules = {v["rule_id"] for v in json.loads(lint_res.stdout)["violations"]}
             assert "security-invisible-unicode" in rules, (target, rules)
+
+    def test_pull_keeps_existing_snapshot_when_all_config_entries_are_malformed(self, tmp_path):
+        result, out = pull(tmp_path, fake_command())
+        assert result.returncode == 0, result.stderr
+        existing = out / "fake" / "pdf-processing" / "SKILL.md"
+        assert existing.is_file()
+
+        bad_config = tmp_path / "bad-mcp.json"
+        bad_config.write_text(json.dumps({"mcpServers": {"broken": {}}}))
+        res = run_cli(["pull", "--mcp-config", bad_config, "-o", out])
+        assert res.returncode == 1
+        assert "broken: it has neither a 'url' nor a 'command'" in res.stderr
+        # Existing snapshot stays intact when no server could even be started.
+        assert existing.is_file()
+
+    def test_http_slowloris_handshake_aborts_at_request_timeout(self, tmp_path):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        stop_event = threading.Event()
+
+        class SlowlorisHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                try:
+                    for _ in range(40):
+                        if stop_event.wait(0.2):
+                            break
+                        self.wfile.write(b"1\r\n \r\n")
+                        self.wfile.flush()
+                except OSError:
+                    pass
+
+            def log_message(self, format, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), SlowlorisHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            out = tmp_path / "snap"
+            started = time.monotonic()
+            res = run_cli(["pull", "--mcp-server", url, "--mcp-timeout", "0.6", "-o", out])
+            elapsed = time.monotonic() - started
+            assert res.returncode == 1
+            assert "timed out" in res.stderr
+            # Must abort near the 0.6s request timeout, not 20 * 0.6s = 12s.
+            assert elapsed < 4.0, f"slowloris handshake took {elapsed:.2f}s"
+        finally:
+            stop_event.set()
+            httpd.shutdown()
+            httpd.server_close()

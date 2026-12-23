@@ -277,13 +277,32 @@ def _build_http_client(
     transport_base: Any = httpx2.AsyncBaseTransport
 
     class _CountedStream(byte_stream_base):
-        def __init__(self, inner: Any):
+        def __init__(self, inner: Any, *, deadline: Optional[float] = None):
             self._inner = inner
             self._received = 0
+            self._deadline = deadline
 
         async def __aiter__(self):
+            ait = self._inner.__aiter__()
             try:
-                async for chunk in self._inner:
+                while True:
+                    if self._deadline is not None:
+                        remaining = self._deadline - time.monotonic()
+                        if remaining <= 0:
+                            err = McpTimeoutError(
+                                f"timed out after {timeout:g}s waiting for {current_method[0]}"
+                            )
+                            raise budget.fail(err)
+                        try:
+                            with anyio.fail_after(remaining):
+                                chunk = await ait.__anext__()
+                        except TimeoutError as exc:
+                            err = McpTimeoutError(
+                                f"timed out after {timeout:g}s waiting for {current_method[0]}"
+                            )
+                            raise budget.fail(err) from exc
+                    else:
+                        chunk = await ait.__anext__()
                     self._received += len(chunk)
                     if self._received > MAX_MESSAGE_BYTES:
                         raise McpSizeError(
@@ -292,6 +311,8 @@ def _build_http_client(
                         )
                     budget.charge(len(chunk))
                     yield chunk
+            except StopAsyncIteration:
+                return
             except McpError:
                 await self._inner.aclose()
                 raise
@@ -397,7 +418,7 @@ def _build_http_client(
                 return httpx2.Response(
                     status_code=status,
                     headers=response.headers,
-                    stream=_CountedStream(response.stream),
+                    stream=_CountedStream(response.stream, deadline=deadline if is_post else None),
                     extensions=response.extensions,
                 )
 

@@ -117,6 +117,16 @@ def _fetch(args, out_dir: Path, kept: bool):
     try:
         require_mcp()
         targets, config_errors = _targets(args)
+        if not targets:
+            # Never replace an existing snapshot when the config has no usable
+            # server to fetch from.
+            print(f"\n{len(config_errors)} problem(s) with the servers:", file=sys.stderr)
+            for name, message in config_errors:
+                print(
+                    f"  {terminal_safe(name)}: {terminal_safe(message)}",
+                    file=sys.stderr,
+                )
+            sys.exit(1)
         prepare_output(out_dir)
         snapshot = pull(
             targets,
