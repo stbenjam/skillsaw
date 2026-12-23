@@ -3,7 +3,7 @@
 
 # Rules Reference
 
-skillsaw includes **123** built-in rules organized into the following categories:
+skillsaw includes **124** built-in rules organized into the following categories:
 
 - [Agent Plugins](agent-plugins.md) (4 rules)
 - [agentskills.io](agentskills.md) (8 rules)
@@ -12,7 +12,7 @@ skillsaw includes **123** built-in rules organized into the following categories
 - [CodeRabbit](coderabbit.md) (2 rules)
 - [Content Intelligence](content-intelligence.md) (24 rules)
 - [Context Budget](context-budget.md) (1 rule)
-- [Copilot / VS Code](copilot.md) (1 rule)
+- [Copilot / VS Code](copilot.md) (2 rules)
 - [Cursor](cursor.md) (4 rules)
 - [Devin](devin.md) (2 rules)
 - [Ruler and Rulesync](generators.md) (2 rules)
@@ -92,6 +92,7 @@ skillsaw includes **123** built-in rules organized into the following categories
 | [`content-mcp-tool-name`](content-mcp-tool-name.md) | Detect fully-qualified MCP tool names in portable prose that should use the short tool name | warning (disabled) | auto | Content Intelligence |
 | [`context-budget`](context-budget.md) | Warn when instruction or config files exceed recommended token limits | warning (auto) | - | Context Budget |
 | [`copilot-agent-valid`](copilot-agent-valid.md) | Copilot and VS Code custom agents must use target-compatible frontmatter | error (auto) | - | Copilot / VS Code |
+| [`copilot-hooks-valid`](copilot-hooks-valid.md) | Copilot hook files must use known events and handlers Copilot can run | error (auto) | - | Copilot / VS Code |
 | [`cursor-rules-valid`](cursor-rules-valid.md) | Cursor .mdc rules must have frontmatter that lets the rule activate | error (auto) | auto | Cursor |
 | [`cursor-hooks-valid`](cursor-hooks-valid.md) | Cursor hooks must use known events and valid commands; project hooks require version 1 | error (auto) | - | Cursor |
 | [`cursor-plugin-json-valid`](cursor-plugin-json-valid.md) | Cursor plugin manifests must declare valid metadata and contained components | error (auto) | - | Cursor |
