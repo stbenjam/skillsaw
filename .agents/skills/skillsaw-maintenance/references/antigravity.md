@@ -88,13 +88,13 @@ changing a rule here.
   complaint. `disabled` is the toggle — `enabled` is not a key. Credential-bearing
   fields: `env`, `headers`, `clientId`/`clientSecret`, `oauth.clientId`/`clientSecret`.
   Null `disabledTools` elements are accepted. A mistyped `type` is also tolerated.
-- **Plugin manifest**: `plugins/<n>/plugin.json`, direct children only, parsed by
-  **protojson** with six meaningful fields — `name`, `description`, `disabled`,
-  `logo`, and since 1.3.6 `version` and `displayName` (proto name `display_name`
-  also accepted; both together is a duplicate). Every other key including `$schema`
+- **Plugin manifest**: `plugins/<n>/plugin.json`, direct children only, parsed
+  as **JSONC** with six meaningful fields — `name`, `description`, `disabled`,
+  `logo`, `version` and `displayName` (`display_name` is also accepted, alone or
+  beside it). Every other key including `$schema`
   and `author` is discarded and the plugin loads. `name` is optional for discovery (it defaults to the directory
   name) and required by `agy plugin validate` / `install`, which also enforce
-  `[A-Za-z0-9_-]` with no leading dot. A duplicate `name` key is an error. The manifest
+  `[A-Za-z0-9_-]` with no leading dot. The last of several same-named keys wins. The manifest
   schema **is published**, inline under "Full JSON Schema" at
   `https://antigravity.google/docs/cli/plugins/` (read 2026-09-04): `name` required
   with pattern `^[a-zA-Z0-9-_]+$`, `description` optional, `additionalProperties:
@@ -102,7 +102,7 @@ changing a rule here.
   `https://antigravity.google/schemas/v1/plugin.json` — is 404, so nothing can
   dereference it. The published schema is narrower than the loader: `disabled` and
   `logo` load and are absent from it, and `additionalProperties: false` is not enforced
-  at load time, so the rule stays on the measured protojson field set.
+  at load time, so the rule stays on the measured field set.
 - **`agy` claims Agent Plugins manifests.** A `plugin.json` carrying the portable
   `$schema` under `.agents/plugins/` is loaded unchanged, so a directory can belong to
   both ecosystems.
@@ -209,8 +209,9 @@ prompts remain visible once when several hosts read the same file.
 `agy plugin validate` and the loader read `plugin.json` with different parsers, and they
 disagree. Validate uses `encoding/json` — it prints `[ok]` for `{"disabled": ""}` and
 reports `cannot unmarshal number into Go struct field .name of type string` for a
-mistyped name. The loader uses protojson, refuses `{"disabled": ""}` with
-`invalid value for bool field disabled`, and does not load the plugin's agents.
+mistyped name. The loader decodes JSONC into `map[string]jsontext.Value`, refuses
+`{"disabled": ""}` because the value is not a boolean, and does not load the plugin's
+agents.
 
 The loader decides whether the directory is a plugin at all, so it is what the rules
 follow. Check a manifest claim against `agy agents` and the `plugins.go` log lines, not
@@ -233,9 +234,9 @@ the docs:
 - `TOOL_HOOK_EVENTS` / `FLAT_HOOK_EVENTS`, `HOOK_HANDLER_TYPES`, `HOOK_HANDLER_KEYS`,
   `HOOK_GROUP_KEYS`. Probe each by giving the key a deliberately wrong type and reading
   the Go unmarshal error back — it names the struct field and its type.
-- `PLUGIN_MESSAGE_FIELDS`. Probe the same way; a protojson error reads
-  `proto: (line 1:9): invalid value for string field name: 42`.
-- `PLUGIN_FIELD_ALIASES` (proto names protojson also accepts).
+- `PLUGIN_MESSAGE_FIELDS`. Probe the same way, reading the loader's error from the
+  `--log-file` output.
+- `PLUGIN_FIELD_ALIASES` (`display_name`, typed independently of `displayName`).
 - `MCP_STRING_FIELDS` (`command`, `url`, `serverUrl`, `cwd`); unlike these,
   a mistyped `type` is tolerated.
 - `MCP_SERVER_FIELDS`, `MCP_TOOL_FIELDS`, `MCP_TOOL_BACKGROUND_MODES` and the

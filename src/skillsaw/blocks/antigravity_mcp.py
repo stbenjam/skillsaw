@@ -55,7 +55,7 @@ def _reject_constant(token: str) -> NoReturn:
 
 
 def read_mcp_config(path: Path) -> Tuple[Optional[Any], Optional[str]]:
-    """Decode one MCP document without borrowing ProtoJSON manifest semantics.
+    """Decode one MCP document without borrowing plugin manifest semantics.
 
     The root map and server-name map replace duplicate values. Only fields
     inside the surviving server use Go struct matching and typed-map merging.

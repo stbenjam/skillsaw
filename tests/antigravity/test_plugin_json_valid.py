@@ -33,7 +33,7 @@ class TestAcceptedManifests:
                 {"name": "berth-tools", "description": "d", "disabled": False, "logo": "a.png"},
             ),
             ("name-only", {"name": "berth-tools"}),
-            # Measured with ``agy plugin validate``: protojson takes null as
+            # Measured with ``agy plugin validate``: null decodes as
             # the field default, so these carry no type error.
             ("null-disabled", {"name": "berth-tools", "disabled": None}),
             ("null-description", {"name": "berth-tools", "description": None}),
@@ -181,7 +181,7 @@ class TestInstallability:
         "case,manifest",
         (
             ("absent", {}),
-            # Measured: ``""`` and ``null`` are protojson's default for a
+            # Measured: ``""`` and ``null`` are the zero value of a
             # string field, and ``agy plugin validate`` reports ``missing
             # name`` for all three.
             ("empty", {"name": ""}),
@@ -238,10 +238,9 @@ class TestInstallability:
     def test_an_empty_boolean_is_still_a_type_error(self, tmp_path: Path) -> None:
         """``""`` is not a bool's zero value.
 
-        Measured through the *loader*: ``invalid value for bool field
-        disabled`` and the plugin's agents do not load. (``agy plugin
+        Measured through the *loader*: the plugin's agents do not load. (``agy plugin
         validate`` disagrees and prints ``[ok]`` — it reads the manifest
-        with ``encoding/json`` rather than protojson — and the loader is
+        with ``encoding/json`` rather than the loader's JSONC decoder — and the loader is
         what decides whether the directory is a plugin.)
         """
         found = only(
