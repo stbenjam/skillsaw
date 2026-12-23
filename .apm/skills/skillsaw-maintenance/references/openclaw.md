@@ -57,7 +57,8 @@ ARE the spec):
   `macos` maps to `darwin` (`normalizeOsRequirementPlatform` in
   `src/shared/requirements.ts`, used by `isOsRequirementSatisfied` in
   `src/skills/discovery/status.ts`). The rule applies the same normalization.
-- Last synced against release `v2026.11.1`. That release retired the
+- Last synced against release `v2026.12.18`: install kinds, per-kind fields, `os`
+  and `archive` values are unchanged. Release `v2026.11.1` retired the
   `metadata.clawdbot` alias; skillsaw never read it, so no change was needed.
 - OpenClaw validates loosely and silently ignores unrecognized fields, so upstream
   additions won't surface as errors — you must read the types to catch them.
@@ -85,7 +86,15 @@ Inspected September 18, 2026 at OpenClaw revision
 On each maintenance pass, verify these native loader contracts:
 
 - `src/plugins/manifest.ts`: JSON5, the 256 KiB byte limit, non-empty `id`,
-  reserved case-insensitive `node-mcp` identity, and object `configSchema`.
+  reserved case-insensitive identities (`node-mcp`, and `openclaw` since
+  v2026.12.18), and object `configSchema`. Every `return fail(...)` in
+  `loadPluginManifest` rejects the whole plugin. `manifest_field_errors()` covers
+  `memoryBackends`, `generationOverlap` and `agentSkillsDir`. Deliberately omitted:
+  `categories`, `dashboard`, `controlUi`, `backupResources` and
+  `doctorContract.recoveryCli`, whose nested contracts still change often.
+  `recommendedPrompts`, `recipes` and `uiCapabilities` only warn upstream.
+- `agentSkillsDir` names a folder in each agent's state directory, not in the
+  package, so it adds no skill root to lint.
 - `src/plugins/package-manifest.ts` and discovery: `openclaw.extensions`
   detection, null/missing index fallback and empty-array suppression. Hook-only
   packs are not native plugin claims.
@@ -107,6 +116,7 @@ Native package metadata uses the host’s 16 MiB read limit from
 ### Theme declarations
 
 Verified against released
+`v2026.12.18`, whose theme limits and catalogs match
 [`v2026.11.5`](https://github.com/openclaw/openclaw/releases/tag/v2026.11.5).
 The existing opt-in `openclaw-manifest-valid` rule validates declarations in
 `src/skillsaw/formats/openclaw_themes.py`; regression coverage lives in

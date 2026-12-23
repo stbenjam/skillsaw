@@ -1,10 +1,14 @@
 ## Why
 
 OpenClaw reads `openclaw.plugin.json` before executing a native plugin. Missing
-or invalid JSON5, an empty/non-string `id`, the reserved `node-mcp` identity,
-a manifest exceeding 262,144 bytes,
+or invalid JSON5, an empty/non-string `id`, the reserved `node-mcp` and
+`openclaw` identities, a manifest exceeding 262,144 bytes,
 or a missing/non-object `configSchema` prevents the native manifest from loading.
 An empty schema object is valid. Optional unknown fields remain forward compatible.
+
+OpenClaw v2026.12.18 also rejects a manifest whose optional `memoryBackends` or
+`generationOverlap` is not a boolean, or whose `agentSkillsDir` is not a single
+folder name.
 
 OpenClaw v2026.11.5 also rejects the whole plugin when its optional `themes`
 declaration is invalid. This rule checks theme and artwork declarations against
@@ -55,6 +59,8 @@ Pinned to OpenClaw revision
 for the native loader contract:
 
 - [`manifest.ts`](https://github.com/openclaw/openclaw/blob/912b21b98581c0be3baad87fe3686b64d69fffeb/src/plugins/manifest.ts): JSON5 parsing, required fields, reserved identity.
+  The `openclaw` identity and the optional field types follow the released
+  [`v2026.12.18` loader](https://github.com/openclaw/openclaw/blob/v2026.12.18/src/plugins/manifest.ts).
 - [`package-manifest.ts`](https://github.com/openclaw/openclaw/blob/912b21b98581c0be3baad87fe3686b64d69fffeb/src/plugins/package-manifest.ts): extension entry types and defaults.
 - [`plugin-skills.ts`](https://github.com/openclaw/openclaw/blob/912b21b98581c0be3baad87fe3686b64d69fffeb/src/skills/loading/plugin-skills.ts): explicit skill roots and containment.
 - [`manifest-capability-normalizers.ts`](https://github.com/openclaw/openclaw/blob/912b21b98581c0be3baad87fe3686b64d69fffeb/src/plugins/manifest-capability-normalizers.ts): static MCP normalization.

@@ -1,5 +1,4 @@
-"""Pi's authored resource contract (upstream v1.0.0, 2026-10-01; MCP, settings
-schema and changelogPath v1.5.0, 2026-11-02).
+"""Pi's authored resource contract (upstream v1.11.0, 2026-12-21).
 
 See https://pi.dev/docs/latest/packages and packages/coding-agent/src/core/{pi-manifest,
 package-manager,skills}.ts in https://github.com/earendil-works/pi.
@@ -14,11 +13,13 @@ TOOL_DIR_NAME = ".pi"
 REMOTE_PREFIXES = ("npm:", "git:", "https://", "http://", "ssh://", "git://")
 # Top-level settings keys whose shape pi-config-valid owns.
 SETTINGS_RESOURCE_KEYS = (*RESOURCE_FIELDS, "packages")
-SETTINGS_SCHEMA_VERSION = "1.5.0"
+SETTINGS_SCHEMA_VERSION = "1.11.0"
 
-# Pi 1.5.0, packages/coding-agent/src/core/mcp-servers.ts.
+# Pi 1.11.0: exposures in packages/coding-agent/src/core/mcp-servers.ts, the
+# shared fields in packages/mcp/src/config.ts.
 MCP_EXPOSURES = frozenset({"codemode", "deferred", "direct", "hidden", "codemode-deferred"})
 MCP_HTTP_TYPES = frozenset({"http", "streamable-http"})
+MCP_PROTOCOLS = ("auto", "2026-07-28")
 MCP_OAUTH_STRING_FIELDS = (
     "clientId",
     "clientSecret",
@@ -28,7 +29,7 @@ MCP_OAUTH_STRING_FIELDS = (
     "authServerMetadataUrl",
 )
 MCP_CLIENT_REGISTRATIONS = frozenset({"auto", "dcr", "cimd"})
-# Pi 1.5.0, packages/coding-agent/src/extensions/mcp/config.ts: a project entry
+# Pi 1.11.0, packages/coding-agent/src/extensions/mcp/config.ts: a project entry
 # with none of the definition keys overrides the global server of that name.
 MCP_DEFINITION_KEYS = ("command", "url", "type")
 MCP_OVERRIDE_KEYS = ("enabled", "exposure", "toolExposure")
@@ -65,6 +66,6 @@ def settings_resources(settings: dict) -> dict:
 @lru_cache(maxsize=1)
 def settings_schema() -> dict:
     """The bundled Pi settings schema; linting never fetches pi.dev."""
-    resource = resources.files("skillsaw.schemas.pi.v1_5_0").joinpath("settings.schema.json")
+    resource = resources.files("skillsaw.schemas.pi.v1_11_0").joinpath("settings.schema.json")
     with resource.open("r", encoding="utf-8") as stream:
         return json.load(stream)

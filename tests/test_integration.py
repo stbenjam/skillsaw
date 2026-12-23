@@ -442,9 +442,10 @@ class TestHooksJson:
         assert found[0]["file_path"] == "hooks/hooks.json"
         assert "Unknown event type 'NotAClaudeEvent'" in found[0]["message"]
 
-    def test_on_failure_accepted_on_command_and_http(self, tmp_path):
-        # Claude Code 2.1.319 `claude plugin validate` accepts "continue" and
-        # "block" on both handler types; 2.1.295 introduced the field.
+    def test_on_failure_accepted_on_command_http_and_mcp_tool(self, tmp_path):
+        # Claude Code 2.1.357 `claude plugin validate` accepts "continue" and
+        # "block" on all three handler types, and the Interrupt and
+        # PreSkillShellCommand events the fixture also declares.
         repo = copy_fixture("hooks-on-failure", tmp_path)
         result = run_lint(repo, "--rule", "claude-hooks-valid")
         assert result["rc"] == 0, result
@@ -468,6 +469,22 @@ class TestHooksJson:
             found[0]["message"]
         )
         assert "Valid values: continue, block" in found[0]["message"]
+
+    @pytest.mark.parametrize("configured,expected", [(None, "warning"), ("error", "error")])
+    def test_on_failure_invalid_value_on_mcp_tool(self, tmp_path, configured, expected):
+        # Claude Code loads the hook and ignores the value, so it fails open.
+        repo = copy_fixture("hooks-on-failure", tmp_path)
+        path = repo / "hooks/hooks.json"
+        data = json.loads(path.read_text())
+        data["hooks"]["PreToolUse"][0]["hooks"][2]["onFailure"] = "Block"
+        path.write_text(json.dumps(data))
+        if configured:
+            (repo / ".skillsaw.yaml").write_text(
+                f"rules:\n  claude-hooks-valid:\n    severity: {configured}\n"
+            )
+        (found,) = violations(run_lint(repo, "--rule", "claude-hooks-valid"))
+        assert found["severity"] == expected
+        assert "field 'onFailure' has invalid value 'Block'" in found["message"]
 
     def test_on_failure_invalid_value_respects_severity_override(self, tmp_path):
         repo = copy_fixture("hooks-on-failure", tmp_path)
@@ -501,7 +518,9 @@ class TestHooksJson:
         found = violations(result)
         assert len(found) == 1, found
         assert found[0]["severity"] == "warning"
-        assert "field 'onFailure' is only valid on types: command, http" in (found[0]["message"])
+        assert "field 'onFailure' is only valid on types: command, http, mcp_tool" in (
+            found[0]["message"]
+        )
 
     @pytest.mark.parametrize(
         "source_value,valid",
@@ -1229,6 +1248,12 @@ class TestClaudeLoaderAgreement:
                 "error",
                 manifest,
                 "'commands' path './commands/close-incident.md' does not exist — "
+                "Claude Code reports a load failure",
+            ),
+            (
+                "error",
+                manifest,
+                "'workflows' path './workflows/triage.js' does not exist — "
                 "Claude Code reports a load failure",
             ),
             (
@@ -5671,6 +5696,24 @@ class TestApm:
         assert "apm-structure-valid" not in rule_ids(r)
         assert summary(r)["errors"] == 0
         assert summary(r)["warnings"] == 0
+
+    def test_yaml_anchor_in_manifest_is_reported_at_its_line(self, tmp_path):
+        """`apm install` 1.0.0 fails on any anchor or alias in apm.yml."""
+        repo = copy_fixture("apm/anchors", tmp_path)
+        r = run_lint(repo, "--rule", "apm-yaml-valid")
+        assert r["rc"] == 1
+        (found,) = by_rule(r)["apm-yaml-valid"]
+        assert found["severity"] == "error"
+        assert (found["file_path"], found["line"]) == ("apm.yml", 6)
+        assert "'&team-targets'" in found["message"]
+
+    def test_quoted_and_glob_sigils_are_not_anchors(self, tmp_path):
+        repo = copy_fixture("apm/anchors", tmp_path)
+        (repo / "apm.yml").write_text(
+            "name: r&d-toolkit\nversion: 1.0.0\ndescription: 'Q&A *notes*'\n"
+            "scripts:\n  lint: skillsaw lint docs/* && echo ok  # &not *an alias\n"
+        )
+        assert violations(run_lint(repo, "--rule", "apm-yaml-valid")) == []
 
     def test_memory_only_package_passes(self, tmp_path):
         """APM discovers `.apm/memory/*.memory.md` as context primitives"""

@@ -922,7 +922,7 @@ def test_settings_schema_reports_once_and_leaves_resources_to_config_valid(tmp_p
     assert schema["line"] is None
     assert schema["severity"] == "warning"
     message = schema["message"]
-    assert "Pi 1.5.0 schema" in message
+    assert "Pi 1.11.0 schema" in message
     assert "$.compaction.enabled: must be of type boolean" in message
     assert "$.compaction.reserveTokens: must be at least 0" in message
     assert '$.defaultThinkingLevel: must be one of "off", "minimal"' in message

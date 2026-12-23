@@ -5,6 +5,7 @@
   "author": {"name": "Site Reliability"},
   "commands": ["./commands/open-incident.md", "./commands/close-incident.md"],
   "agents": "../shared/agents/scribe.md",
+  "workflows": "./workflows/triage.js",
   "userConfig": {
     "pager_url": {
       "type": "string",
