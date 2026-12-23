@@ -11,6 +11,10 @@
     "lastChangelogVersion": {
       "type": "string"
     },
+    "radiusIntroShown": {
+      "type": "boolean",
+      "description": "The Pi to Radius startup animation has played; remove to play it again."
+    },
     "extensionChangelogVersions": {
       "type": "object",
       "patternProperties": {
@@ -212,11 +216,6 @@
       "type": "boolean",
       "default": false
     },
-    "showCacheMissNotices": {
-      "type": "boolean",
-      "description": "Show cache cost and provider recovery notices.",
-      "default": false
-    },
     "externalEditor": {
       "type": "string",
       "description": "Command for Ctrl+G external editor; takes precedence over VISUAL and EDITOR."
@@ -279,11 +278,6 @@
       "type": "boolean",
       "description": "Show the condensed changelog after update; use /changelog for the full changelog.",
       "default": false
-    },
-    "enableInstallTelemetry": {
-      "type": "boolean",
-      "description": "Send an anonymous version and update ping after changelog-detected updates.",
-      "default": true
     },
     "enableAnalytics": {
       "type": "boolean",
@@ -611,6 +605,10 @@
             }
           ],
           "default": "streaming"
+        },
+        "showLinkUrls": {
+          "type": "boolean",
+          "default": false
         }
       }
     },
@@ -620,6 +618,31 @@
         "anthropicExtraUsage": {
           "type": "boolean",
           "default": true
+        }
+      }
+    },
+    "notices": {
+      "type": "object",
+      "properties": {
+        "cacheMisses": {
+          "type": "boolean",
+          "description": "Show a notice when a response re-bills a significant part of the prompt cache.",
+          "default": false
+        },
+        "cacheWarming": {
+          "type": "boolean",
+          "description": "Show the cost of cache warming requests.",
+          "default": false
+        },
+        "compactionCosts": {
+          "type": "boolean",
+          "description": "Show the cost of compactions and branch summaries.",
+          "default": false
+        },
+        "reasoningDrops": {
+          "type": "boolean",
+          "description": "Show a notice when a provider drops reasoning items from a request.",
+          "default": false
         }
       }
     },
@@ -644,7 +667,7 @@
           "type": "number",
           "minimum": 0,
           "description": "Estimated tokens available for inline codemode tool declarations.",
-          "default": 3000
+          "default": 0
         }
       }
     },
@@ -685,7 +708,7 @@
         }
       ],
       "description": "Cache-warming profile. \"idle\" also warms between agent runs. Global only because each refresh costs money.",
-      "default": "streaming"
+      "default": "idle"
     },
     "websocketConnectTimeoutMs": {
       "anyOf": [
@@ -780,6 +803,11 @@
     "websockets": {
       "type": "boolean",
       "description": "Legacy setting migrated to transport.",
+      "deprecated": true
+    },
+    "showCacheMissNotices": {
+      "type": "boolean",
+      "description": "Legacy setting migrated to notices.",
       "deprecated": true
     }
   },

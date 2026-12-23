@@ -668,7 +668,7 @@ rules:
     enabled: false
     severity: warning
 
-  # Pi project settings should match the Pi 1.5.0 settings schema
+  # Pi project settings should match the Pi 1.11.0 settings schema
   pi-settings-schema:
     enabled: false
     severity: warning
