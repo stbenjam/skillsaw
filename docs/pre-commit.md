@@ -6,6 +6,10 @@ version, with no install instructions.
 
 ## Setup
 
+The hook requires Python 3.11 or newer. If pre-commit selects an older
+interpreter, set `language_version` on the hook to a supported Python
+version installed on your machine.
+
 Add skillsaw to your repository's `.pre-commit-config.yaml`:
 
 ```yaml

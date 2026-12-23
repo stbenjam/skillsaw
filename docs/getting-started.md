@@ -1,7 +1,7 @@
 # Getting Started
 
 No install required — run with `uvx skillsaw` (or [install](#installation)
-it for repeated use).
+it for repeated use). skillsaw requires Python 3.11 or newer.
 
 ## Quick Start
 
