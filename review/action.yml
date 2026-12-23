@@ -63,24 +63,22 @@ runs:
           echo "workflow_run head SHA has an invalid format; refusing to post."
           exit 1
         fi
-        # workflow_run.pull_requests is empty for fork PRs. Resolve the PR
-        # from the event-supplied commit SHA instead of trusting the artifact.
-        PR_DATA=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${EVENT_HEAD_SHA}/pulls")
-        EVENT_PR_NUMBER=$(echo "$PR_DATA" \
-          | jq -r --arg sha "$EVENT_HEAD_SHA" --argjson pr "$PR_NUMBER" \
-            '[.[] | select(.head.sha == $sha and .number == $pr)][0].number // empty')
-        if ! [[ "$EVENT_PR_NUMBER" =~ ^[0-9]+$ ]]; then
-          ASSOCIATED_PR_NUMBER=$(echo "$PR_DATA" | jq -r '.[0].number // empty')
-          if [[ "$ASSOCIATED_PR_NUMBER" =~ ^[0-9]+$ ]]; then
-            echo "workflow_run commit belongs to superseded PR #${ASSOCIATED_PR_NUMBER}; nothing to post."
-            exit 0
-          fi
-          echo "Could not resolve a PR from the workflow_run head SHA; refusing to post."
-          exit 1
-        fi
-        if [ "$PR_NUMBER" != "$EVENT_PR_NUMBER" ] || [ "$HEAD_SHA" != "$EVENT_HEAD_SHA" ]; then
+        # The artifact is untrusted, and GitHub lists no PR for a fork's commit.
+        # Post only when the PR the artifact names has the branch and head
+        # commit that the event says were tested.
+        PR_DATA=$(gh api "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}")
+        PR_HEAD_REPO=$(jq -r '.head.repo.full_name // empty' <<<"$PR_DATA")
+        PR_HEAD_BRANCH=$(jq -r '.head.ref' <<<"$PR_DATA")
+        PR_HEAD_SHA=$(jq -r '.head.sha' <<<"$PR_DATA")
+        if [ "$HEAD_SHA" != "$EVENT_HEAD_SHA" ] || \
+           [ "$PR_HEAD_REPO" != "$EVENT_HEAD_REPO" ] || \
+           [ "$PR_HEAD_BRANCH" != "$EVENT_HEAD_BRANCH" ]; then
           echo "Artifact PR metadata does not match workflow_run; refusing to post."
           exit 1
+        fi
+        if [ "$PR_HEAD_SHA" != "$EVENT_HEAD_SHA" ]; then
+          echo "PR #${PR_NUMBER} has moved on from the tested commit; nothing to post."
+          exit 0
         fi
         export SKILLSAW_REPORT_FILE="$REPORT_FILE"
         export PR_NUMBER
@@ -91,4 +89,6 @@ runs:
         GH_TOKEN: ${{ inputs.token }}
         GITHUB_REPOSITORY: ${{ github.repository }}
         EVENT_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        EVENT_HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
+        EVENT_HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
         SKILLSAW_COMMENT_AUTHOR: ${{ inputs.comment-author }}
