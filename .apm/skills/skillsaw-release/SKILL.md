@@ -67,8 +67,14 @@ the documented install pins. The action installs its checkout by default;
 its empty `version` input stays unchanged during a release. If you pass no
 version argument, the script increments the patch version automatically.
 
-Then regenerate generated files, refresh the human contributor list from
-GitHub, and check for pinned version references the script does NOT update:
+Compare the rule IDs in `.skillsaw.yaml.example` with those in
+`git show v{old_version}:.skillsaw.yaml.example`. For each new ID, set
+`since` on its rule class to the release version. Leave existing IDs alone,
+even if their files moved. Otherwise a config pinned to the previous
+release can start running a new rule on upgrade.
+
+Regenerate the files, refresh the contributor list from GitHub and check
+for stale install pins.
 
 ```bash
 make update
@@ -81,9 +87,8 @@ bots and known automation accounts, and writes the generated README table. Run
 it before committing the version-bump PR so every release thanks the current
 community without a scheduled workflow holding repository write permissions.
 
-Update every stale pin by hand — currently `pip install skillsaw==X.Y.Z` in
-`README.md` and `docs/ci.md`, and the pre-commit `rev: vX.Y.Z` in `README.md`
-and `docs/pre-commit.md`. Never touch historical "Since vX.Y.Z" lines in `docs/rules/`.
+Check that the generated pages for the new rules show the release version.
+Correct stale install pins by hand. Keep historical versions in the rule docs.
 
 Also verify the documented plugin dependency floor: `grep -rn "skillsaw>=" docs/
 skills/ examples/`. The bump script rewrites `skillsaw>=` floors alongside the

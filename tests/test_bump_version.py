@@ -38,6 +38,7 @@ def _make_repo(tmp_path: Path) -> Path:
     )
     (repo / "docs" / "ci.md").write_text(
         f"Install with `pip install skillsaw=={OLD}`.\n\n"
+        f"  with:\n    version: '{OLD}'\n"
         "| `version` | PyPI version to install; empty installs the action checkout | `''` |\n"
     )
     (repo / "docs" / "pre-commit.md").write_text(f"    rev: v{OLD}\n")
@@ -74,6 +75,7 @@ def test_bump_moves_every_pin_site_together(tmp_path):
 
     ci = (repo / "docs" / "ci.md").read_text()
     assert f"skillsaw=={NEW}" in ci
+    assert f"    version: '{NEW}'" in ci
     assert (
         "| `version` | PyPI version to install; empty installs the action checkout | `''` |" in ci
     )

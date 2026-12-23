@@ -128,7 +128,8 @@ See `.claude/rules/development.md` for the full guide. Key points:
   `LinterConfig.default()` is generated from these
 - Set `repo_types` to control when `enabled: auto` fires
 - Set `since` to the version on `main` (`src/skillsaw/__init__.py`), so configs pinned to an
-  older version do not get the rule. A test rejects a later version
+  older version do not get the rule. A test rejects a later version. The release
+  PR sets `since` on new rule IDs to the version that first ships them.
 - Report line numbers in violations whenever possible
 - Add tests in `tests/test_<category>.py`
 - Run `make update` to regenerate docs

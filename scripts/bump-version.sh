@@ -71,6 +71,7 @@ with open(path, encoding='utf-8') as f:
 for pattern, repl in [
     (r'skillsaw==' + re.escape(current), 'skillsaw==' + new),
     (r'rev: v' + re.escape(current), 'rev: v' + new),
+    (r"(?m)^    version: '" + re.escape(current) + "'$", "    version: '" + new + "'"),
     # Plugin dependency floors track the release so scaffolded plugins
     # never pin a version that does not exist (see test_release_metadata).
     # Prose like "requires skillsaw X or newer" is deliberately NOT
