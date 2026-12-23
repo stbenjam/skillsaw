@@ -122,12 +122,9 @@ _OPTION_TYPE_MAP: Dict[str, Any] = {
     "string": str,
 }
 
-# The security/supply-chain surface. Not a suppression gate — every one of
-# these fires on a compiled copy because none is a prose-duplicate rule (see
-# ``_is_prose_duplicate_rule``). Enumerated here so ``test_content_suppression``
-# can pin that the security surface stays disjoint from what suppression drops:
-# a security rule that ever started being suppressed on compiled copies is how
-# a hand-edited compiled file would hide a payload from the whole scan.
+# Security checks run on compiled copies and ignore suppression comments
+# in files served over MCP. test_content_suppression also checks that these
+# rules stay disjoint from the prose diagnostics dropped on compiled copies.
 SECURITY_RULE_IDS = frozenset(
     {
         "security-dynamic-context",
@@ -1123,7 +1120,15 @@ class Linter:
             return False
         if violation.rule_id in _UNEXCLUDABLE_RULE_IDS:
             return smap.is_explicitly_suppressed(violation.rule_id, file_line)
-        return smap.is_suppressed(violation.rule_id, file_line)
+        if not smap.is_suppressed(violation.rule_id, file_line):
+            return False
+        # The server controls both SKILL.md and the resources bundled with it.
+        if violation.rule_id in SECURITY_RULE_IDS:
+            return not any(
+                violation.file_path.is_relative_to(skill)
+                for skill in self.context.mcp_snapshot_skills()
+            )
+        return True
 
     def _generator_copies(self):
         return generator_copy_paths(self.context.lint_tree)

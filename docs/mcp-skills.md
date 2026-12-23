@@ -47,6 +47,11 @@ job holds unrelated credentials, unset them or run under a minimal environment
 (for example `env -i PATH="$PATH" skillsaw ...`). In CI, lint a committed
 `skillsaw pull` directory instead.
 
+When you lint a live server or a pulled snapshot at its root, security
+rules ignore inline `skillsaw-disable` comments in the served files.
+The server cannot use a comment to hide a security finding. Your rule
+configuration still applies.
+
 ## Problems with a server
 
 Some things are wrong with the server, not with any skill, and only fetching can
