@@ -209,7 +209,7 @@ class TestBrokenFixture:
         [
             # An event Codex does not dispatch: the file loads, the hook
             # never runs, and Codex reports nothing.
-            ("Unknown hook event 'PostToolUseFailure'", Severity.WARNING),
+            ("Unknown hook event 'PostToolUseFailure'", Severity.ERROR),
             # ``matcher`` is accepted and ignored outside the events that
             # filter on one — worth knowing, not worth failing a build.
             ("Hook UserPromptSubmit[0].matcher has no effect on UserPromptSubmit", Severity.INFO),
@@ -385,7 +385,7 @@ class TestStructuralShape:
         assert _findings(repo) == []
 
     def test_an_unknown_event_does_not_also_report_an_ignored_matcher(self, tmp_path):
-        """One typo, one finding. The unknown-event warning already says the
+        """One typo, one finding. The unknown-event error already says the
         entry never fires; adding "your matcher is ignored" on top of it
         reports the same mistake twice."""
         repo = _root_hooks_repo(
@@ -692,7 +692,7 @@ class TestNonFiniteTokens:
 
 
 class TestExtraEvents:
-    def test_extra_events_silences_the_unknown_event_warning(self, tmp_path):
+    def test_extra_events_silences_the_unknown_event_error(self, tmp_path):
         repo = copy_fixture("codex/hooks-broken", tmp_path)
         config = {"extra-events": ["PostToolUseFailure"]}
 

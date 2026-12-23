@@ -126,6 +126,8 @@ the measured refusals cost the whole CLI rather than the file.
   missing or non-object `hooks` key, or a non-finite number (`NaN`,
   `Infinity`, `-Infinity`) anywhere in a JSON document. TOML spells `nan` and
   `inf` natively, so those reach the field checks instead.
+- *Unknown event name*. Codex loads the rest of the file but never runs
+  these handlers. Add a newly supported event to `extra-events`.
 - *The entry or handler is unusable*: an event whose value is not an array, a
   malformed matcher group, a handler with no `type` or an unrecognized one,
   or a handler missing a required field (`command` for command handlers,
@@ -151,7 +153,6 @@ event-group key — under any flag: `--strict-config` never descends into
 `[hooks]`. It does name the file for a `prompt` or `agent` handler and for an
 `mcp_tool` handler on `SessionEnd`.
 
-- An event name Codex does not dispatch. The rest of the file still loads.
 - A key no handler type takes — a misspelled `commandWindows`, for instance,
   which is dropped on every platform — or a key beside `matcher` and `hooks`
   on an event group.

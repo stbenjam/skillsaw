@@ -422,16 +422,7 @@ class CodexHooksValidRule(Rule):
         builtin = event in CODEX_HOOK_EVENTS
 
         if not known:
-            # A warning, not an error, on two counts: Codex loads the file
-            # and skips the key, and Codex ships events faster than skillsaw
-            # releases. ``extra-events`` accepts a newer one.
-            violations.append(
-                self.violation(
-                    f"Unknown hook event '{name}'",
-                    file_path=block.path,
-                    severity=Severity.WARNING,
-                )
-            )
+            violations.append(self.violation(f"Unknown hook event '{name}'", file_path=block.path))
             # Fall through rather than skipping: if the name is a real event
             # this release has not heard of, its entries are live
             # configuration and deserve the same shape checks.
