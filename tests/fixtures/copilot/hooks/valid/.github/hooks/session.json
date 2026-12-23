@@ -9,6 +9,9 @@
       { "matcher": "bash|edit", "bash": "./scripts/check-tool.sh" },
       { "exec": "node", "args": ["scripts/audit-tool.mjs", "--strict"] }
     ],
+    "preMcpToolCall": [
+      { "type": "command", "bash": "./scripts/check-mcp-call.sh" }
+    ],
     "postToolUse": [
       { "type": "http", "url": "https://audit.example.com/copilot/tool-use", "headers": { "X-Team": "platform" } }
     ]

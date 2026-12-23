@@ -77,8 +77,8 @@ class CopilotHooksValidRule(Rule):
         elif type(data["version"]) is not int or data["version"] != copilot.HOOKS_VERSION:
             yield (
                 f"'version' must be the number {copilot.HOOKS_VERSION}, got "
-                f"{safe_display(repr(data['version']))}",
-                self.scope_severity(Severity.WARNING),
+                f"{safe_display(repr(data['version']))} — Copilot rejects the whole file",
+                None,
             )
 
         misplaced = sorted(copilot.HOOK_EVENTS.intersection(data))

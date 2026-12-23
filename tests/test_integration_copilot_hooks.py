@@ -46,6 +46,11 @@ def test_malformed_hook_files_are_reported(tmp_path):
         (
             "handlers.json",
             "error",
+            "'version' must be the number 1, got '1' — Copilot rejects the whole file",
+        ),
+        (
+            "handlers.json",
+            "error",
             "Hook event must hold an array of handlers: sessionStart",
         ),
         (
@@ -59,11 +64,6 @@ def test_malformed_hook_files_are_reported(tmp_path):
             "handlers.json",
             "error",
             "Unknown handler type, expected command, http, prompt: preToolUse[1] ('webhook')",
-        ),
-        (
-            "handlers.json",
-            "warning",
-            "'version' must be the number 1, got '1'",
         ),
         (
             "handlers.json",

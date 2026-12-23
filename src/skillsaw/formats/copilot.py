@@ -33,6 +33,9 @@ HOOK_EVENTS = (
             "preCompact",
             "permissionRequest",
             "notification",
+            # Undocumented, but in the hook schema of ``@github/copilot`` 1.0.60.
+            "preMcpToolCall",
+            "PreMcpToolCall",
             "PostToolUseFailure",
             "PermissionRequest",
             "Notification",
