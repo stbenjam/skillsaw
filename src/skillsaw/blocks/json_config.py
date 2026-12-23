@@ -307,8 +307,6 @@ def _parse_json_file(
     merge_duplicate_fields: Tuple[Tuple[str, ...], ...] = (),
 ) -> Tuple[Optional[Any], Optional[str]]:
     if jsonc:
-        # JSONC is always strict about the non-finite tokens; the locations
-        # that opt into it are new surfaces with no shipped results.
         return read_jsonc(path, allow_duplicate_keys=not duplicate_keys_fatal)
     if not strict:
         return read_json(path)
@@ -1461,7 +1459,7 @@ class VsCodeMcpBlock(McpBlock):
     non_server_keys: ClassVar[frozenset] = frozenset({"inputs", "sandbox"})
     claude_builtins_reserved: ClassVar[bool] = False
     usable_connection_fields: ClassVar[FrozenSet[str]] = ALL_CONNECTION_FIELDS
-    strict_json: ClassVar[bool] = True
+    jsonc: ClassVar[bool] = True
 
     def tree_label(self) -> str:
         return "mcp.json (VS Code MCP)"

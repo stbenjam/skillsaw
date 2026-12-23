@@ -34,6 +34,10 @@ The server map has two spellings, and each host reads exactly one:
 | `.github/agents/**/*.md` (cloud or shared) | `mcp-servers` | Yes, in YAML frontmatter |
 | `mcp_config.json` (Google Antigravity) | `mcpServers` | Yes |
 
+VS Code accepts comments and trailing commas in `.vscode/mcp.json`. The
+linter checks the servers in these files and still reports duplicate keys
+and non-finite numbers.
+
 A file using the other host's key is reported as such — the servers are
 present but will not load. VS Code's documented siblings `inputs` and
 `sandbox` are not servers and are left alone. OpenCode accepts both of its
