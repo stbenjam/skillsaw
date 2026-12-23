@@ -24,6 +24,8 @@ HOOK_EVENTS = (
             "userPromptSubmitted",
             "userPromptTransformed",
             "preToolUse",
+            "preMcpToolCall",
+            "PreMcpToolCall",
             "postToolUse",
             "postToolUseFailure",
             "agentStop",

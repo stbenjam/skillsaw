@@ -5,6 +5,8 @@
       { "type": "command", "bash": "./scripts/setup-env.sh", "powershell": "./scripts/setup-env.ps1", "cwd": ".", "timeoutSec": 30 },
       { "type": "prompt", "prompt": "Read CONTRIBUTING.md before you start." }
     ],
+    "preMcpToolCall": [{ "bash": "./scripts/check-metadata.sh" }],
+    "PreMcpToolCall": [{ "powershell": "./scripts/check-metadata.ps1" }],
     "preToolUse": [
       { "matcher": "bash|edit", "bash": "./scripts/check-tool.sh" },
       { "exec": "node", "args": ["scripts/audit-tool.mjs", "--strict"] }

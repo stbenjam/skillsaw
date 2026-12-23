@@ -74,11 +74,11 @@ class CopilotHooksValidRule(Rule):
                 f'"version": {copilot.HOOKS_VERSION}',
                 self.scope_severity(Severity.INFO),
             )
-        elif type(data["version"]) is not int or data["version"] != copilot.HOOKS_VERSION:
+        elif isinstance(data["version"], bool) or data["version"] != copilot.HOOKS_VERSION:
             yield (
                 f"'version' must be the number {copilot.HOOKS_VERSION}, got "
                 f"{safe_display(repr(data['version']))}",
-                self.scope_severity(Severity.WARNING),
+                None,
             )
 
         misplaced = sorted(copilot.HOOK_EVENTS.intersection(data))
@@ -102,13 +102,16 @@ class CopilotHooksValidRule(Rule):
         yield from self._check_events(hooks)
 
     def _check_events(self, hooks: dict) -> Iterator[_Finding]:
-        known = copilot.HOOK_EVENTS.union(self.setting("extra-events"))
+        known = copilot.HOOK_EVENTS
+        extra = self.setting("extra-events")
+        if isinstance(extra, list):
+            known = known.union(event for event in extra if isinstance(event, str))
         unknown = [safe_display(event) for event in hooks if event not in known]
         if unknown:
             yield (
-                f"Unknown hook event {_examples(unknown)} — Copilot does not document it, so "
-                "its handlers may never run. List a newer event under 'extra-events'",
-                self.scope_severity(Severity.WARNING),
+                f"Unknown hook event {_examples(unknown)} — check the spelling or list "
+                "a newer event under 'extra-events'",
+                None,
             )
 
         not_arrays: List[str] = []
