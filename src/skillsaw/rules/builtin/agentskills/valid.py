@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import List, Optional, Tuple
 
+from skillsaw.paths import contained_resolve
 from skillsaw.rule import Rule, RuleViolation, AutofixResult, AutofixConfidence, Severity
 from skillsaw.context import RepositoryContext
 from skillsaw.lint_target import SkillNode
@@ -137,10 +138,15 @@ class AgentSkillValidRule(Rule):
 
     def check(self, context: RepositoryContext) -> List[RuleViolation]:
         violations = []
+        linted = {block.resolved_path for block in context.lint_tree.find(SkillBlock)}
 
         for skill_node in context.lint_tree.find(SkillNode):
             blocks = skill_node.find(SkillBlock)
             if not blocks:
+                # A SKILL.md linked to one another skill already attached is
+                # reported there, once.
+                if contained_resolve(skill_node.path / "SKILL.md", context.root_path) in linted:
+                    continue
                 violations.append(
                     self.violation(
                         "SKILL.md not found",

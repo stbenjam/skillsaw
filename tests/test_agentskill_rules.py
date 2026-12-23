@@ -3,8 +3,11 @@ Tests for agentskills.io rules and detection
 """
 
 import json
+import os
 import shutil
 from pathlib import Path
+
+import pytest
 
 from skillsaw.context import RepositoryContext, RepositoryType
 from skillsaw.markdown_doc import MarkdownDoc
@@ -2408,3 +2411,44 @@ def test_reachability_stops_after_last_transitive_target(temp_dir, monkeypatch):
     # The root covers docs/, but its guide must still be read to reach the
     # data file. Remaining queued documents cannot add any bundled target.
     assert reads == ["SKILL.md", "docs/deep/guide.md"]
+
+
+# --- Skills several hosts share through symlinks ---
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+def test_entrypoint_linked_from_several_hosts_is_reported_once(tmp_path):
+    workflow = tmp_path / ".agents" / "workflows" / "deploy.md"
+    workflow.parent.mkdir(parents=True)
+    workflow.write_text(
+        "---\nname: deploy\n---\n\nTag the release and push it.\n", encoding="utf-8"
+    )
+    for host in (".claude", ".codex", ".gemini"):
+        skill = tmp_path / host / "skills" / "deploy"
+        skill.mkdir(parents=True)
+        (skill / "SKILL.md").symlink_to(workflow)
+    found = [v.message for v in AgentSkillValidRule().check(RepositoryContext(tmp_path))]
+    assert found == ["Missing required 'description' field"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+def test_entrypoint_linked_to_a_file_no_skill_owns_is_reported(tmp_path):
+    (tmp_path / "AGENTS.md").write_text("# Service\n\nRun `make test`.\n", encoding="utf-8")
+    skill = tmp_path / ".codex" / "skills" / "service"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").symlink_to(tmp_path / "AGENTS.md")
+    found = [v.message for v in AgentSkillValidRule().check(RepositoryContext(tmp_path))]
+    assert found == ["SKILL.md not found"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+@pytest.mark.parametrize("package", ["", "packages/web"])
+@pytest.mark.parametrize("host", [".codex", ".gemini", ".factory", ".augment"])
+def test_antigravity_directory_owns_a_skill_other_hosts_link_to(tmp_path, package, host):
+    root = tmp_path / package
+    skill = root / ".agent" / "skills" / "deploy"
+    skill.mkdir(parents=True)
+    (skill / "SKILL.md").write_text("---\nname: Deploy App\n---\n\nTag it.\n", encoding="utf-8")
+    (root / host / "skills").mkdir(parents=True)
+    (root / host / "skills" / "deploy").symlink_to(skill, target_is_directory=True)
+    assert RepositoryContext(tmp_path).skills == [skill]
