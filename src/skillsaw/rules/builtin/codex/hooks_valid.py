@@ -437,6 +437,8 @@ class CodexHooksValidRule(Rule):
             # configuration and deserve the same shape checks.
 
         if not isinstance(entries, list):
+            if not known:
+                return violations  # Codex skips the key whatever it holds
             violations.append(
                 self.violation(
                     f"Hook event '{name}' must have {_with_article(block.sequence_noun)} of hook "
