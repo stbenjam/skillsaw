@@ -251,6 +251,26 @@ def _deduplicated_fixture_dirs():
 @pytest.mark.integration
 class TestSinglePlugin:
 
+    def test_command_and_skill_at_the_same_path_share_one_prose_view(self, tmp_path):
+        repo = copy_fixture("single-plugin/version-string", tmp_path)
+        command = repo / "commands" / "SKILL.md"
+        command.parent.mkdir()
+        command.write_text("Create a directory, then open the folder. Try to handle errors.\n")
+
+        result = run_lint(
+            repo,
+            "--rule",
+            "agentskill-valid",
+            "--rule",
+            "content-weak-language",
+            "--rule",
+            "content-inconsistent-terminology",
+        )
+        found = by_rule(result)
+        assert len(found["agentskill-valid"]) == 1
+        assert len(found["content-weak-language"]) == 1
+        assert "content-inconsistent-terminology" not in found
+
     @pytest.mark.parametrize(
         ("fixture", "expected_errors"),
         [("version-string", 0), ("version-number", 1)],

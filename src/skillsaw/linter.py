@@ -1153,9 +1153,8 @@ class Linter:
         prose views. A finding that differs in rule, message, severity or
         fingerprint survives. This confers no generated ownership.
         """
-        from .blocks.generators import is_generator_source
-        from .blocks import BodyContent, ContentBlock, SkillBlock
-        from .lint_target import SkillNode
+        from .blocks import ContentBlock
+        from .blocks.gather import dedupe_editorial_views
 
         def key(v):
             if v.block is None:
@@ -1177,26 +1176,7 @@ class Linter:
                 v.fingerprint_discriminator,
             )
 
-        sources = {key(v) for v in violations if is_generator_source(v.block)} - {None}
-        if sources:
-            violations = [
-                v for v in violations if is_generator_source(v.block) or key(v) not in sources
-            ]
-
-        # Prefer the established path when a file also serves as SKILL.md.
-        # Only identical body findings overlap, never role-specific checks.
-        aliases = {
-            v.block.path
-            for v in violations
-            if isinstance(v.block, BodyContent)
-            and isinstance(v.block.parent, SkillBlock)
-            and isinstance(v.block.parent.parent, SkillNode)
-            and v.block.parent.parent.entrypoint_alias
-        }
-        if not aliases:
-            return violations
-        original = {key(v) for v in violations if v.file_path not in aliases} - {None}
-        return [v for v in violations if v.file_path not in aliases or key(v) not in original]
+        return dedupe_editorial_views(violations, block_of=lambda v: v.block, key=key)
 
     def _compiled_copy_paths(self) -> Set[Path]:
         """Resolved paths of every content-suppressed (compiled-copy) file.
