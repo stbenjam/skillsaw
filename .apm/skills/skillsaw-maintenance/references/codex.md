@@ -61,9 +61,9 @@ hedge (see Sync notes).
   The overlay also supplies `onboardingSkill` since the
   [Codex 0.162.1 manifest resolver](https://github.com/openai/codex/blob/rust-v0.162.1/codex-rs/core-plugins/src/manifest.rs).
   `formats/codex_manifest.py` owns the selection used by discovery, rules and docs.
-  Its `CODEX_PORTABLE_SCHEMA_VERSIONS` is `1.0.0` for Codex 0.154.0, from
+  Its `CODEX_PORTABLE_SCHEMA_VERSIONS` is `1.0.0` for Codex 0.180.0, from
   `codex-rs/utils/plugins/src/plugin_namespace.rs`; the bundled Agent Plugins
-  `1.1.0` draft is not yet a portable format that this Codex release loads.
+  `1.1.0` schema is not yet a portable format that this Codex release loads.
   The lint tree represents the selected overlay at its actual source path.
   Local catalog sources can name portable packages outside `plugins/*` and must
   activate the Agent Plugins rules too. A portable manifest alone does not claim
@@ -102,7 +102,14 @@ hedge (see Sync notes).
 - **Hook handler fields**: `command` handlers require `command` and take
   `commandWindows`, `timeout` (seconds, default `600`), `statusMessage`,
   `additionalContextLimit` and `async`; `mcp_tool` handlers require `server` and `tool`
-  and take `input`, `timeout` and `statusMessage`. `async` is command-only.
+  and take `input`, `timeout`, `statusMessage` and `additionalContextLimit`. Both take
+  `onFailure` (`continue` or `block`) and `includeWorkspaceRoots`. The last three were
+  read from `HookHandlerConfig` in `codex-rs/protocol/src/hooks.rs` at `rust-v0.180.0`;
+  the hooks docs page did not yet list them for MCP handlers on 2026-12-23. `async` is
+  command-only. `append_matcher_groups` in `codex-rs/hooks/src/engine/discovery.rs`
+  skips an `onFailure: block` handler that is `async` or on `SessionEnd`,
+  `PreModelRequest` or `PostModelRequest`. An MCP `additionalContextLimit` of 0 or above
+  10,000 is clamped with a startup warning, which skillsaw leaves to Codex.
   `SessionEnd` and `Interrupt` default to a
   1-second timeout and cap configured timeouts at 3 seconds; `SessionEnd` rejects
   `mcp_tool` handlers. `matcher` is honored on `PermissionRequest`, `PostToolUse`,

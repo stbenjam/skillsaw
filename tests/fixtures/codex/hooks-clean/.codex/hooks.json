@@ -9,7 +9,9 @@
             "type": "command",
             "command": "./scripts/audit-shell.sh",
             "timeout": 15,
-            "statusMessage": "Auditing shell command"
+            "statusMessage": "Auditing shell command",
+            "onFailure": "block",
+            "includeWorkspaceRoots": true
           }
         ]
       }

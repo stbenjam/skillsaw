@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any, Dict, Iterable, NoReturn, Optional, Tuple
 
 from skillsaw.formats.antigravity import MCP_OAUTH_FIELD_NAMES, mcp_field_name
-from skillsaw.utils import read_text
+from skillsaw.utils import read_text, strip_jsonc
 
 
 class _Object(dict):
@@ -54,6 +54,10 @@ def _reject_constant(token: str) -> NoReturn:
     raise ValueError(f"{token} is not valid JSON")
 
 
+def _loads(content: str) -> Any:
+    return json.loads(content, object_pairs_hook=_Object, parse_constant=_reject_constant)
+
+
 def read_mcp_config(path: Path) -> Tuple[Optional[Any], Optional[str]]:
     """Decode one MCP document without borrowing plugin manifest semantics.
 
@@ -62,12 +66,18 @@ def read_mcp_config(path: Path) -> Tuple[Optional[Any], Optional[str]]:
     Retaining their original occurrences lets validation see a type error
     even when a later value replaces it. Unknown numeric fields may exceed
     Python float range: their JSON spelling is still valid and Go ignores them.
+
+    Measured against ``agy`` 1.6.3: comments, trailing commas and a leading
+    UTF-8 BOM all load, where 1.1.26 exited 1 on each.
     """
     content = read_text(path)
     if content is None:
         return None, f"Failed to read {path.name}"
     try:
-        data = json.loads(content, object_pairs_hook=_Object, parse_constant=_reject_constant)
+        try:
+            data = _loads(content)
+        except ValueError:
+            data = _loads(strip_jsonc(content))
         if data is None:
             return {}, None
         if isinstance(data, dict) and isinstance(data.get("mcpServers"), dict):
