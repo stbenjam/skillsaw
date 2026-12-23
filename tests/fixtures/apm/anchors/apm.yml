@@ -1,0 +1,13 @@
+name: payments-agent-kit
+version: 1.4.0
+description: Shared review skills for the payments services
+x-owner: payments-platform
+
+x-targets: &team-targets
+  - claude
+  - copilot
+
+targets: *team-targets
+dependencies:
+  apm:
+    - payments-platform/review-skills#v2.1.0
