@@ -126,8 +126,9 @@ the measured refusals cost the whole CLI rather than the file.
   missing or non-object `hooks` key, or a non-finite number (`NaN`,
   `Infinity`, `-Infinity`) anywhere in a JSON document. TOML spells `nan` and
   `inf` natively, so those reach the field checks instead.
-- *Unknown event name*. Codex loads the rest of the file but never runs
-  these handlers. Add a newly supported event to `extra-events`.
+- *Unknown event name*. If your Codex version does not recognize the event,
+  it loads the rest of the file but never runs these handlers. If your version
+  supports an event that skillsaw does not recognize, add it to `extra-events`.
 - *The entry or handler is unusable*: an event whose value is not an array, a
   malformed matcher group, a handler with no `type` or an unrecognized one,
   or a handler missing a required field (`command` for command handlers,
