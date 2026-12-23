@@ -45,10 +45,13 @@ jobs:
           echo "$ISSUES" | jq -c '.[]' | while read -r issue; do
             NUM=$(echo "$issue" | jq -r '.number')
 
-            # Find when agent label was added
-            LABEL_TIME=$(gh api "repos/${{ github.repository }}/issues/$NUM/events?per_page=100" \
-              --paginate --slurp \
-              --jq '[.[][] | select(.event == "labeled" and .label.name == "agent")] | last | .created_at')
+            # Find when agent label was added, and when the title last changed
+            EVENTS=$(gh api "repos/${{ github.repository }}/issues/$NUM/events?per_page=100" \
+              --paginate --slurp --jq '[.[][]]')
+            LABEL_TIME=$(echo "$EVENTS" \
+              | jq -r '[.[] | select(.event == "labeled" and .label.name == "agent")] | last | .created_at')
+            LAST_RENAME_TIME=$(echo "$EVENTS" \
+              | jq -r '[.[] | select(.event == "renamed")] | last | .created_at // ""')
 
             if [ -z "$LABEL_TIME" ] || [ "$LABEL_TIME" = "null" ]; then
               echo "Skipping issue #$NUM: current agent label has no resolvable label event" >&2
@@ -57,17 +60,17 @@ jobs:
               REPO_OWNER=${GITHUB_REPOSITORY%%/*}
               REPO_NAME=${GITHUB_REPOSITORY#*/}
               LAST_EDIT_TIME=$(gh api graphql \
-                -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){userContentEdits(last:1){nodes{editedAt}}}}}' \
+                -f query='query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){issue(number:$number){lastEditedAt}}}' \
                 -F owner="$REPO_OWNER" \
                 -F name="$REPO_NAME" \
                 -F number="$NUM" \
-                --jq '.data.repository.issue.userContentEdits.nodes[0].editedAt // ""')
+                --jq '.data.repository.issue.lastEditedAt // ""')
 
-              # A label approves the body as it existed at label time. Any
-              # later edit invalidates that approval; require the label to be
-              # removed and reapplied before exposing the new text.
-              if [ -n "$LAST_EDIT_TIME" ] && [[ "$LAST_EDIT_TIME" > "$LABEL_TIME" ]]; then
-                echo "Skipping issue #$NUM: body changed after agent label; reapply the label to approve it" >&2
+              # A label approves the title and body as they existed at label
+              # time. Any later edit invalidates that approval; require the
+              # label to be removed and reapplied before exposing the new text.
+              if [[ "$LAST_EDIT_TIME" > "$LABEL_TIME" ]] || [[ "$LAST_RENAME_TIME" > "$LABEL_TIME" ]]; then
+                echo "Skipping issue #$NUM: title or body changed after agent label; reapply the label to approve it" >&2
                 continue
               fi
 
@@ -76,7 +79,7 @@ jobs:
                 | jq --arg lt "$LABEL_TIME" --argjson collabs "$COLLABS" \
                 '[.[] | select(
                   (.user.login as $u | $collabs | index($u))
-                  or (.created_at <= $lt)
+                  or (.created_at <= $lt and .updated_at <= $lt)
                 ) | {user: .user.login, body: (.body // "" | gsub("(?s)<!--.*?-->"; "") | gsub("(?s)<!--.*"; "")), created_at}]')
 
               echo "$issue" | jq --arg lt "$LABEL_TIME" --argjson c "$COMMENTS" \

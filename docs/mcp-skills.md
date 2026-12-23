@@ -89,7 +89,10 @@ linted like the rest (otherwise only `SKILL.md` is fetched).
 
 The fetch acts like an inspector, not a host. It reads each listed file once,
 refuses URIs that would land outside the output directory, executes nothing it
-fetched, and keeps bytes that fail verification so they are still linted. It is
+fetched, and keeps bytes that fail verification so they are still linted. It
+also refuses a served `.git` directory, skillsaw config (`.skillsaw.yaml`) or
+baseline (`.skillsaw-baseline.json`) and reports each as a problem, so a
+snapshot cannot run git commands or change how its own files are linted. It is
 bounded per server: `--mcp-max-skills` caps the skills listed, `--mcp-max-bytes`
 caps every response read (listing pages, directory reads and files), and
 `--mcp-timeout` caps each request, including retries for HTTP 429 or 503.

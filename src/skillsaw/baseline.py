@@ -19,10 +19,9 @@ from typing import Dict, List, Optional, Tuple
 
 from .formatters import relative_path
 from .rule import RuleViolation
-from skillsaw.paths import safe_resolve
+from skillsaw.paths import BASELINE_FILENAME, safe_resolve
 from skillsaw.utils import write_bytes_atomic
 
-BASELINE_FILENAME = ".skillsaw-baseline.json"
 _BASELINE_VERSION = "1"
 # Advisory IDs mirror linter.ADVISORY_RULE_IDS (kept literal to avoid
 # a module cycle; pinned by a test): config notices stay visible until

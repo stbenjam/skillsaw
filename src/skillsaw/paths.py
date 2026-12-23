@@ -92,6 +92,16 @@ def is_case_only_alias(source: Path, destination: Path) -> bool:
     )
 
 
+#: Config file names ``find_config`` honors, in lookup order.
+CONFIG_FILENAMES = (
+    ".skillsaw.yaml",
+    ".skillsaw.yml",
+    ".claudelint.yaml",
+    ".claudelint.yml",
+)
+BASELINE_FILENAME = ".skillsaw-baseline.json"
+
+
 def safe_resolve(path: Path) -> Optional[Path]:
     """``path.resolve()``, or ``None`` when the path cannot be resolved.
 

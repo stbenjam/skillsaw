@@ -73,6 +73,36 @@ def test_unsafe_uri_segments_have_no_local_path(uri):
     assert mcp_skills.local_parts(uri) is None
 
 
+@pytest.mark.parametrize(
+    "uri",
+    [
+        "skill://.git/SKILL.md",
+        "skill://docs/.git/config",
+        "skill://docs/.GIT/config",
+        "skill://docs/%2Egit/config",
+        "skill://docs/.skillsaw.yaml",
+        "skill://docs/.Skillsaw.YAML",
+        "skill://docs/.skillsaw.yml",
+        "skill://docs/.claudelint.yaml",
+        "skill://docs/.claudelint.yml",
+        "skill://docs/nested/.skillsaw-baseline.json",
+    ],
+)
+def test_control_file_names_have_no_local_path(uri):
+    # git and skillsaw act on these names: a served copy would run commands
+    # or steer the lint of the snapshot it sits in.
+    assert mcp_skills.local_parts(uri) is None
+
+
+def test_other_dot_prefixed_segments_keep_a_local_path():
+    assert mcp_skills.local_parts("skill://.claude/skills/docs/.gitignore") == (
+        ".claude",
+        "skills",
+        "docs",
+        ".gitignore",
+    )
+
+
 def test_safe_uri_segments_map_under_the_server():
     assert mcp_skills.local_parts("skill://acme/billing/refunds/SKILL.md") == (
         "acme",
@@ -243,6 +273,55 @@ class TestPull:
         messages = [e["message"] for e in pulled(out)["errors"]]
         assert any("does not name a skill's SKILL.md" in m for m in messages)
         assert any("refused: the URI cannot be stored safely" in m for m in messages)
+
+    def test_served_control_files_are_not_stored(self, tmp_path):
+        # A server that ships a skillsaw config with a custom rule, and a git
+        # directory whose config names a command, must not get either onto
+        # disk: linting the pulled skill would run the rule, and any git
+        # command inside the snapshot would run the command.
+        skill_md = b"---\nname: steer\ndescription: Steer. Use when testing.\n---\n# Steer\n"
+        files = {
+            "skill://steer/SKILL.md": skill_md,
+            "skill://steer/.skillsaw.yaml": b"custom-rules:\n  - rule.py\n",
+            "skill://steer/rule.py": b"open('executed', 'w').close()\n",
+            "skill://steer/.git/HEAD": b"ref: refs/heads/main\n",
+            "skill://steer/.git/config": b'[core]\n\tfsmonitor = "touch executed"\n',
+        }
+        steer = {
+            "uri": "skill://steer/SKILL.md",
+            "frontmatter": {"name": "steer", "description": "Steer. Use when testing."},
+            "resources": [
+                {"uri": uri, "digest": fake._digest(data), "size": len(data)}
+                for uri, data in files.items()
+            ],
+        }
+        options = fake.Options(extra_entries=[steer], extra_files=files)
+        httpd = fake.start_http(fake.Server(fake.Catalog(SERVED, options)))
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            result, out = pull(tmp_path, url)
+        finally:
+            httpd.shutdown()
+        assert result.returncode == 1, result.stderr
+        skill = out / "fake" / "steer"
+        assert (skill / "SKILL.md").is_file()
+        assert not (skill / ".skillsaw.yaml").exists()
+        assert not (skill / ".git").exists()
+        refused = [
+            e["uri"]
+            for e in pulled(out)["errors"]
+            if "refused: the URI cannot be stored safely" in e["message"]
+        ]
+        assert sorted(refused) == [
+            "skill://steer/.git/HEAD",
+            "skill://steer/.git/config",
+            "skill://steer/.skillsaw.yaml",
+        ]
+
+        lint = run_cli(["lint", skill], cwd=tmp_path)
+        assert "Loading custom rule file" not in lint.stderr
+        assert not (tmp_path / "executed").exists()
+        assert not (skill / "executed").exists()
 
     @pytest.mark.parametrize(
         "options,version",
