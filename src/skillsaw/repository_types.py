@@ -62,7 +62,7 @@ class RepositoryType(Enum):
     ZCODE_PLUGIN = "zcode-plugin"  # Z.ai ZCode plugin (.zcode-plugin/plugin.json)
     ZCODE_MARKETPLACE = "zcode-marketplace"  # Root marketplace.json listing ZCode plugins
     KIRO = "kiro"  # Kiro steering, native agents, skills, or workspace MCP
-    GEMINI = "gemini"  # Repository with a GEMINI.md or a Gemini CLI extension
+    GEMINI = "gemini"  # Repository with a GEMINI.md
     QWEN = "qwen"  # Repository with a QWEN.md
     AGENTS_MD = "agents-md"  # Repository with an AGENTS.md
     CLAUDE_MD = "claude-md"  # Repository with a CLAUDE.md

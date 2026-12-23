@@ -52,9 +52,6 @@ from .blocks import (
     DevinRuleBlock,
     DevinSkillBlock,
     ExtraBlock,
-    GeminiExtensionBlock,
-    GeminiExtensionHooksBlock,
-    GeminiExtensionMcpBlock,
     GeminiMdBlock,
     GrokAgentBlock,
     GrokCommandBlock,
@@ -130,7 +127,7 @@ from .blocks.pi import PiPackageNode, PiPackageBlock
 from .discovery.pi import package_resources
 from .pi_tree import attach_pi_resources, attach_pi_projects, attach_pi_prompts
 from .goose_tree import attach_goose_recipes
-from .formats import antigravity, devin, gemini, grok, muse, cursor, zcode
+from .formats import antigravity, devin, grok, muse, cursor, zcode
 from .blocks.cursor import (
     CursorAgentBlock,
     CursorPluginNode,
@@ -2427,19 +2424,6 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
     attach_claude_rule_files(state, claude_dir / "rules", _readable_matches)
     attach_generator_sources(state)
     attach_generator_configs(state)
-
-    for manifest in context.gemini_extension_files():
-        extension = manifest.parent
-        block = state.add_parser_block(root, manifest, GeminiExtensionBlock)
-        state.add_parser_block(root, manifest, GeminiExtensionMcpBlock)
-        # A plugin that is also an extension shares this file; its host owns it.
-        _add_project_hooks(
-            state, root, extension / "hooks" / "hooks.json", GeminiExtensionHooksBlock
-        )
-        # Every session loads this prose, whatever the manifest calls it.
-        for name in gemini.context_file_names(block.raw_data if block else None):
-            if not gemini.escapes_extension(name):
-                state.add_block(root, extension / name, GeminiMdBlock)
 
     # --- Extra content paths from config ---
     # User-configured content paths plus globs contributed by detected
