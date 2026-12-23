@@ -110,6 +110,7 @@ class CopilotHooksValidRule(Rule):
         not_objects: List[str] = []
         bad_types: List[str] = []
         no_payload: List[str] = []
+        unsupported_prompts: List[str] = []
         for event, entries in hooks.items():
             name = safe_display(event)
             if not isinstance(entries, list):
@@ -127,6 +128,8 @@ class CopilotHooksValidRule(Rule):
                     isinstance(handler.get(key), str) and handler[key].strip() for key in fields
                 ):
                     no_payload.append(f"{where} (set {' or '.join(self._suggested(kind))})")
+                elif kind == "prompt" and event not in copilot.PROMPT_EVENTS:
+                    unsupported_prompts.append(where)
 
         if not_arrays:
             yield f"Hook event must hold an array of handlers: {_examples(not_arrays)}", None
@@ -137,6 +140,12 @@ class CopilotHooksValidRule(Rule):
             yield f"Unknown handler type, expected {accepted}: {_examples(bad_types)}", None
         if no_payload:
             yield f"Hook handler has nothing to run: {_examples(no_payload)}", None
+        if unsupported_prompts:
+            yield (
+                "Prompt handler only runs on sessionStart, so Copilot ignores it here: "
+                f"{_examples(unsupported_prompts)}",
+                self.scope_severity(Severity.WARNING),
+            )
 
     @staticmethod
     def _suggested(kind: str) -> Tuple[str, ...]:

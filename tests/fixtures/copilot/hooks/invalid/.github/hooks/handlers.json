@@ -5,7 +5,8 @@
       { "type": "command", "timeoutSec": 10 },
       { "type": "webhook", "url": "https://audit.example.com/copilot" },
       "./scripts/check-tool.sh",
-      { "matcher": "Bash", "hooks": [{ "type": "http" }] }
+      { "matcher": "Bash", "hooks": [{ "type": "http" }] },
+      { "type": "prompt", "prompt": "Is this command safe to run?" }
     ],
     "sessionStart": { "type": "command", "bash": "./scripts/setup-env.sh" },
     "beforeTool": [{ "type": "command", "bash": "./scripts/audit.sh" }]

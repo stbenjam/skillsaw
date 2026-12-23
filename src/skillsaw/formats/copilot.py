@@ -41,6 +41,9 @@ HOOK_EVENTS = (
     | VSCODE_HOOK_EVENTS
 )
 
+#: The only events a ``prompt`` handler runs on.
+PROMPT_EVENTS = frozenset({"sessionStart", "SessionStart"})
+
 #: What each handler type runs or sends; one of the listed fields is required.
 #: ``windows``, ``linux`` and ``osx`` come from VS Code's older Local format.
 HOOK_PAYLOAD_FIELDS = {

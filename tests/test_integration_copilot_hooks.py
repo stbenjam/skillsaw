@@ -67,6 +67,11 @@ def test_malformed_hook_files_are_reported(tmp_path):
         (
             "handlers.json",
             "warning",
+            "Prompt handler only runs on sessionStart, so Copilot ignores it here: preToolUse[4]",
+        ),
+        (
+            "handlers.json",
+            "warning",
             "Unknown hook event beforeTool — Copilot does not document it, so its handlers "
             "may never run. List a newer event under 'extra-events'",
         ),

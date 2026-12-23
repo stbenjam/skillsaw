@@ -2,7 +2,8 @@
   "version": 1,
   "hooks": {
     "sessionStart": [
-      { "type": "command", "bash": "./scripts/setup-env.sh", "powershell": "./scripts/setup-env.ps1", "cwd": ".", "timeoutSec": 30 }
+      { "type": "command", "bash": "./scripts/setup-env.sh", "powershell": "./scripts/setup-env.ps1", "cwd": ".", "timeoutSec": 30 },
+      { "type": "prompt", "prompt": "Read CONTRIBUTING.md before you start." }
     ],
     "preToolUse": [
       { "matcher": "bash|edit", "bash": "./scripts/check-tool.sh" },

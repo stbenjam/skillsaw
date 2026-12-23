@@ -38,7 +38,8 @@ These stop a file or a hook from working and are errors:
   `prompt`.
 
 These are warnings: an event name Copilot does not document, a `version`
-other than `1`, and a file with no `hooks` object.
+other than `1`, a file with no `hooks` object, and a `prompt` handler on an
+event other than `sessionStart`.
 
 A missing `version` is reported at `info`. Copilot's reference requires
 `"version": 1`, while VS Code still reads files without it as its older hook
