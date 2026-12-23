@@ -1075,31 +1075,39 @@ def pull(
         }
         for name, message in (config_errors or ())
     ]
-    # Recorded before anything is fetched: a pull cut short still leaves a
-    # record of the directories it made, so the next pull can replace them.
-    _write_snapshot(
-        out_dir,
-        {
+
+    def record(servers: List[Dict[str, Any]]) -> Dict[str, Any]:
+        return {
             "snapshotVersion": mcp_skills.SNAPSHOT_VERSION,
             "generator": f"skillsaw {__version__}",
             "pulledAt": started,
-            "servers": [{"label": t.label, "files": [], "errors": [unfinished]} for t in targets]
-            + error_records,
-        },
+            "servers": servers,
+        }
+
+    # Recorded before anything is fetched, so the directory is recognizable as
+    # a snapshot from the start.
+    _write_snapshot(
+        out_dir,
+        record(
+            [{"label": t.label, "files": [], "errors": [unfinished]} for t in targets]
+            + error_records
+        ),
     )
     servers: List[Dict[str, Any]] = []
     for target in targets:
         if progress is not None:
             progress(target)
         runner = _ServerPull(target, out_dir, max_skills=max_skills, max_bytes=max_bytes)
-        servers.append(runner.run(timeout))
-    servers.extend(error_records)
-    snapshot = {
-        "snapshotVersion": mcp_skills.SNAPSHOT_VERSION,
-        "generator": f"skillsaw {__version__}",
-        "pulledAt": started,
-        "servers": servers,
-    }
+        servers.append(runner.record)
+        try:
+            runner.run(timeout)
+        except KeyboardInterrupt:
+            # List the files already stored, or the next pull would refuse to
+            # replace a directory holding files its record does not name.
+            runner.record["errors"].append(unfinished)
+            _write_snapshot(out_dir, record(servers))
+            raise
+    snapshot = record(servers + error_records)
     _write_snapshot(out_dir, snapshot)
     return snapshot
 

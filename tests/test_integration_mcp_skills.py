@@ -815,12 +815,14 @@ class TestPull:
 
         def interrupted(self, timeout):
             self.server_dir.mkdir(parents=True)
+            (self.server_dir / "SKILL.md").write_text("# Docs\n")
+            self.record["files"].append("SKILL.md")
             raise KeyboardInterrupt
 
         monkeypatch.setattr(pull_module._ServerPull, "run", interrupted)
         with pytest.raises(KeyboardInterrupt):
             pull_module.pull([target], out)
-        # The record written before the fetch still names what it made.
+        # The record names the files stored before the interrupt.
         pull_module.prepare_output(out)
         assert list(out.iterdir()) == []
 
