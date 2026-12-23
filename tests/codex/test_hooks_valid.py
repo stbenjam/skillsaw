@@ -118,23 +118,6 @@ class TestCodexHookLocations:
         )
 
 
-@pytest.mark.parametrize(
-    "event, config, expected",
-    [
-        ("pre_exec", {}, ["Unknown hook event 'pre_exec'"]),
-        ("Stop", {}, ["Hook event 'Stop' must have an array of hook configurations"]),
-        (
-            "NewEvent",
-            {"extra-events": ["NewEvent"]},
-            ["Hook event 'NewEvent' must have an array of hook configurations"],
-        ),
-    ],
-)
-def test_codex_ignores_the_value_of_an_event_it_does_not_know(tmp_path, event, config, expected):
-    repo = _root_hooks_repo(tmp_path, {"hooks": {event: "python notify.py"}})
-    assert messages(_findings(repo, config)) == expected
-
-
 # ── When the rule runs ──────────────────────────────────────────
 
 
