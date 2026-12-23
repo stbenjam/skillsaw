@@ -912,6 +912,9 @@ class CursorHooksBlock(HooksBlock):
 
     category: str = "hooks"
     strict_json: ClassVar[bool] = True
+    #: Duplicate keys must not hide a command from ``hooks-dangerous`` or
+    #: ``hooks-prohibited`` (matching ``CursorPluginHooksBlock``).
+    duplicate_keys_fatal: ClassVar[bool] = False
 
     def tree_label(self) -> str:
         return "hooks.json (cursor hooks)"

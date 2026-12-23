@@ -148,7 +148,7 @@ discovered as additional skills. `plugin.json` and, when present, `mcp.json`
 must use the canonical Agent Plugins v1 schema identifiers. The
 `agent-plugin-json-valid` and `agent-plugin-mcp-valid` rules validate those
 files, while the `agentskill-*` rules validate discovered `SKILL.md` files.
-When the manifest declares 1.1.0, the opt-in `agent-plugin-hooks-valid` rule
+When the manifest declares 1.1.0, `agent-plugin-hooks-valid` automatically
 validates `hooks.json`, and `hooks-dangerous` and `hooks-prohibited` inspect
 its commands.
 
