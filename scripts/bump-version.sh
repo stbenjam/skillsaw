@@ -36,6 +36,44 @@ fi
 
 echo "Bumping version: $current_version -> $new_version"
 
+# A rule added since the last release carries that release's version in
+# `since`, because main has no later one. Move it to the version that ships
+# it, so a config pinned to the old release does not get the rule.
+python3 - "$REPO_ROOT" "$current_version" "$new_version" <<'PY'
+import pathlib, re, subprocess, sys
+
+root, current, new = sys.argv[1:4]
+rules = pathlib.Path(root, 'src/skillsaw/rules/builtin')
+since = re.compile(r'^(    since = )"' + re.escape(current) + '"', re.MULTILINE)
+rule_id = re.compile(r'def rule_id\(self\)[^\n]*\n(?:\s*"""[^\n]*"""\n)?\s*return "([^"]+)"')
+
+
+def git(*args):
+    return subprocess.run(['git', '-C', root, *args], stdout=subprocess.DEVNULL).returncode
+
+
+updates = []
+for path in sorted(rules.rglob('*.py')):
+    text = path.read_text(encoding='utf-8')
+    if not since.search(text):
+        continue
+    if git('rev-parse', '-q', '--verify', f'refs/tags/v{current}'):
+        sys.exit(f'Error: tag v{current} is missing; run git fetch --tags')
+    classes = re.split(r'^(?=class )', text, flags=re.MULTILINE)
+    for i, body in enumerate(classes):
+        found = rule_id.search(body)
+        if not since.search(body):
+            continue
+        if not found:
+            sys.exit(f'Error: cannot read the rule id in {path}')
+        if git('grep', '-qF', f'return "{found[1]}"', f'v{current}', '--', 'src/skillsaw/rules'):
+            classes[i] = since.sub(rf'\g<1>"{new}"', body)
+            print(f'  {found[1]}: since {new}')
+    updates.append((path, ''.join(classes)))
+for path, text in updates:
+    path.write_text(text, encoding='utf-8')
+PY
+
 # Use python for portable in-place editing (works on both macOS and Linux).
 # Both python programs are quoted heredocs with values passed as argv, so
 # quotes, backticks, and $ in the source never reach the shell.
@@ -70,6 +108,7 @@ with open(path, encoding='utf-8') as f:
     text = original = f.read()
 for pattern, repl in [
     (r'skillsaw==' + re.escape(current), 'skillsaw==' + new),
+    (r"version: '" + re.escape(current) + "'", "version: '" + new + "'"),
     (r'rev: v' + re.escape(current), 'rev: v' + new),
     # Plugin dependency floors track the release so scaffolded plugins
     # never pin a version that does not exist (see test_release_metadata).

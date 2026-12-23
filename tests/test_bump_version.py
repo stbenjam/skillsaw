@@ -115,3 +115,49 @@ def test_bump_skips_missing_docs(tmp_path):
     result = _run(repo)
     assert result.returncode == 0, result.stderr
     assert f'version = "{NEW}"' in (repo / "pyproject.toml").read_text()
+
+
+def _rule(rule_id: str, since: str) -> str:
+    return (
+        f'class Rule_{rule_id}(Rule):\n    since = "{since}"\n\n    @property\n'
+        f'    def rule_id(self) -> str:\n        return "{rule_id}"\n\n\n'
+    )
+
+
+def _git(repo: Path, *args: str) -> None:
+    identity = ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(["git", *identity, *args], cwd=repo, check=True, capture_output=True)
+
+
+def test_bump_moves_rules_added_since_the_release(tmp_path):
+    """A pin to the old release holds back a rule only if ``since`` is newer."""
+    repo = _make_repo(tmp_path)
+    rules = repo / "src" / "skillsaw" / "rules" / "builtin"
+    rules.mkdir(parents=True)
+    (rules / "old.py").write_text(_rule("shipped", OLD) + _rule("ancient", "0.1.0"))
+    _git(repo, "init", "-q")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "release")
+    (rules / "old.py").rename(rules / "renamed.py")
+    with (rules / "renamed.py").open("a") as f:
+        f.write(_rule("added", OLD))
+
+    missing_tag = _run(repo)
+    assert missing_tag.returncode != 0
+    assert "git fetch --tags" in missing_tag.stderr
+    assert f'version = "{OLD}"' in (repo / "pyproject.toml").read_text()
+
+    _git(repo, "tag", f"v{OLD}")
+    result = _run(repo)
+    assert result.returncode == 0, result.stderr
+    assert (rules / "renamed.py").read_text() == (
+        _rule("shipped", OLD) + _rule("ancient", "0.1.0") + _rule("added", NEW)
+    )
+
+
+def test_bump_moves_the_action_version_example(tmp_path):
+    repo = _make_repo(tmp_path)
+    ci = repo / "docs" / "ci.md"
+    ci.write_text(ci.read_text() + f"    version: '{OLD}'\n")
+    assert _run(repo).returncode == 0
+    assert f"version: '{NEW}'" in ci.read_text()

@@ -63,7 +63,8 @@ bash scripts/bump-version.sh [version]
 ```
 
 Verify the script updated `pyproject.toml`, `src/skillsaw/__init__.py`, and
-the documented install pins. The action installs its checkout by default;
+the documented install pins, and set `since` to the new version on every rule
+added since the last tag. The action installs its checkout by default;
 its empty `version` input stays unchanged during a release. If you pass no
 version argument, the script increments the patch version automatically.
 
