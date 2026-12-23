@@ -17,7 +17,7 @@ Running Claude Code 2.1.354 with each of these spellings confirmed all three.
 These fields, in any underscore or camelCase spelling:
 
 - `allowed-tools`
-- `disallowed-tools`
+- `disallowed-tools` (Claude Code also reads `disallowedTools`)
 - `argument-hint`
 - `disable-model-invocation`
 - `user-invocable`
