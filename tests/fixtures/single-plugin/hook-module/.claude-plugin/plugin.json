@@ -1,0 +1,6 @@
+{
+  "name": "hook-module",
+  "description": "Register the release team's session hooks.",
+  "version": "1.0.0",
+  "author": {"name": "Release Engineering"}
+}

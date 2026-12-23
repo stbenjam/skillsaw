@@ -36,6 +36,12 @@ file counts as invalid JSON: Claude Code's parser rejects the whole file.
 A legal numeric literal such as `1e400` in ignored extension metadata is
 accepted, as are quoted strings containing the words `NaN` or `Infinity`.
 
+A plugin can declare one hook module in `hooks/hooks.json`, either alone
+or alongside `hooks`. For example, `{"modules": ["./register.js"]}` loads
+a module from the hooks directory. An empty `modules` array is valid only
+when the file also declares `hooks`. This rule checks the declaration.
+Use `claude plugin validate` to check the referenced module.
+
 A `matcher` must be a string. Claude Code ignores an entry whose `matcher`
 is an array, object, number or `null`, so none of its hooks run. Write
 alternatives as one regular expression (`"Edit|Write"`), or omit `matcher`

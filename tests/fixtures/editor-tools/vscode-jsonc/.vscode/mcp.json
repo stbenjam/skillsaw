@@ -1,0 +1,9 @@
+{
+  // Shared documentation server for the workspace.
+  "servers": {
+    "docs": {
+      "type": "http",
+      "url": "https://docs.example.org/mcp",
+    },
+  },
+}

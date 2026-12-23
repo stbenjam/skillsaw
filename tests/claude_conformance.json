@@ -419,6 +419,10 @@
       ],
       "note": "skillsaw-only: context-budget limits on command size."
     },
+    "single-plugin/hook-module": {
+      "official": [],
+      "skillsaw": []
+    },
     "single-plugin/mcp-broken": {
       "official": [
         ".mcp.json: json"

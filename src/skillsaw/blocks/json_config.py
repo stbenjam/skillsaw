@@ -307,8 +307,6 @@ def _parse_json_file(
     merge_duplicate_fields: Tuple[Tuple[str, ...], ...] = (),
 ) -> Tuple[Optional[Any], Optional[str]]:
     if jsonc:
-        # JSONC is always strict about the non-finite tokens; the locations
-        # that opt into it are new surfaces with no shipped results.
         return read_jsonc(path, allow_duplicate_keys=not duplicate_keys_fatal)
     if not strict:
         return read_json(path)
@@ -546,6 +544,14 @@ class ClaudeHooksBlock(HooksBlock):
     Also the block a dual-manifest (Claude + Codex) plugin's hooks file
     gets: both hosts read it, and its established results are Claude's.
     """
+
+    @property
+    def module_paths(self) -> List[str]:
+        """Inventory each declared path even when another entry is malformed."""
+        modules = (self.raw_data or {}).get("modules")
+        if not isinstance(modules, list):
+            return []
+        return [path for path in modules if isinstance(path, str) and path.strip()]
 
 
 @dataclass(eq=False)
@@ -1461,7 +1467,7 @@ class VsCodeMcpBlock(McpBlock):
     non_server_keys: ClassVar[frozenset] = frozenset({"inputs", "sandbox"})
     claude_builtins_reserved: ClassVar[bool] = False
     usable_connection_fields: ClassVar[FrozenSet[str]] = ALL_CONNECTION_FIELDS
-    strict_json: ClassVar[bool] = True
+    jsonc: ClassVar[bool] = True
 
     def tree_label(self) -> str:
         return "mcp.json (VS Code MCP)"

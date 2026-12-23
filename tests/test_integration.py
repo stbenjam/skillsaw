@@ -251,6 +251,22 @@ def _deduplicated_fixture_dirs():
 @pytest.mark.integration
 class TestSinglePlugin:
 
+    def test_hook_module_is_valid_and_requires_policy_approval(self, tmp_path):
+        repo = copy_fixture("single-plugin/hook-module", tmp_path)
+        args = ("--rule", "claude-hooks-valid", "--rule", "hooks-prohibited")
+        found = violations(run_lint(repo, *args))
+        assert [(v["rule_id"], v["file_path"], v["message"]) for v in found] == [
+            (
+                "hooks-prohibited",
+                "hooks/hooks.json",
+                "Hook module: hooks are prohibited — 'module:./register.js'",
+            )
+        ]
+        (repo / ".skillsaw.yaml").write_text(
+            'rules:\n  hooks-prohibited:\n    allowlist: ["module:./register.js"]\n'
+        )
+        assert not violations(run_lint(repo, *args))
+
     def test_command_and_skill_at_the_same_path_share_one_prose_view(self, tmp_path):
         repo = copy_fixture("single-plugin/version-string", tmp_path)
         command = repo / "commands" / "SKILL.md"
@@ -3792,6 +3808,28 @@ class TestEditorTools:
         (repo / "AGENTS.md").write_text("# Agents\n\nRun `make test`.\n")
         target.write_text(json.dumps(payload))
         return repo
+
+    def test_vscode_jsonc_reaches_validation_and_policy(self, tmp_path):
+        repo = copy_fixture("editor-tools/vscode-jsonc", tmp_path)
+        result = run_lint(repo, "--rule", "mcp-valid-json", "--rule", "mcp-prohibited")
+        assert [(v["rule_id"], v["file_path"]) for v in violations(result)] == [
+            ("mcp-prohibited", ".vscode/mcp.json")
+        ]
+
+    @pytest.mark.parametrize(
+        "server, error",
+        [
+            ('{"type":"stdio"}', "MCP server 'docs' with type 'stdio' must have a 'command' field"),
+            ('{"command":"a","command":"b"}', 'duplicate JSON object key: "command"'),
+            ('{"command":"a","timeout":NaN}', "NaN is not valid JSON"),
+        ],
+    )
+    def test_vscode_jsonc_still_reports_invalid_servers(self, tmp_path, server, error):
+        repo = copy_fixture("editor-tools/vscode-jsonc", tmp_path)
+        (repo / ".vscode/mcp.json").write_text('{"servers": {/* docs */ "docs": ' + server + ",}}")
+        found = violations(run_lint(repo, "--rule", "mcp-valid-json"))
+        assert len(found) == 1
+        assert error in found[0]["message"]
 
     def test_vscode_wrapper_pasted_into_mcp_json_names_the_right_key(self, tmp_path):
         """Copying a VS Code config to .mcp.json is the common direction of this mistake."""

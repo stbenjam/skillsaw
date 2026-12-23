@@ -13,6 +13,7 @@ from skillsaw.context import RepositoryContext
 from ._events import unique_hook_events
 from skillsaw.rules.builtin.content_analysis import (
     AgentBlock,
+    ClaudeHooksBlock,
     CopilotAgentBlock,
     DevinSkillBlock,
     HookEventConfig,
@@ -193,6 +194,22 @@ class HooksProhibitedRule(Rule):
 
         for path, events in unique_hook_events(context.lint_tree.find(HooksBlock)):
             violations.extend(self._check_events(events, path))
+
+        for block in context.lint_tree.find(ClaudeHooksBlock):
+            for path in block.module_paths:
+                identity = f"module:{path}"
+                if self._is_allowed(identity):
+                    continue
+                verdict = (
+                    "non-allowlisted module"
+                    if self.setting("allowlist")
+                    else "hooks are prohibited"
+                )
+                violations.append(
+                    self.violation(
+                        f"Hook module: {verdict} — {safe_display(identity)!r}", file_path=block.path
+                    )
+                )
 
         for block in context.lint_tree.find(SettingsBlock):
             if block.parse_error:
