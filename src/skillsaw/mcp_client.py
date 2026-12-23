@@ -19,6 +19,7 @@ This module adds the inspector policy skillsaw needs on top of the SDK:
 
 from __future__ import annotations
 
+import asyncio
 import base64
 import json
 import logging
@@ -412,6 +413,17 @@ def _iter_leaf_exceptions(exc: BaseException) -> List[BaseException]:
     return [exc]
 
 
+def _must_propagate(exc: BaseException, budget: _Budget) -> bool:
+    """Whether *exc* stops the whole fetch rather than one request.
+
+    The SDK also cancels a request once a budget is spent; that one is
+    reported as the budget error it stands for.
+    """
+    if isinstance(exc, asyncio.CancelledError):
+        return budget.fatal_error is None
+    return isinstance(exc, (KeyboardInterrupt, SystemExit))
+
+
 def _translate_error(
     exc: BaseException,
     sdk: _Sdk,
@@ -440,6 +452,14 @@ def _translate_error(
                 and "recursion" in (leaf.error.message or "").lower()
             ):
                 return McpError("the server sent JSON nested too deeply to parse")
+            if (leaf.code, leaf.error.message) == (
+                sdk.types.CONNECTION_CLOSED,
+                "Connection closed",
+            ):
+                return McpError(
+                    f"the server closed the connection before answering {method}; if skillsaw "
+                    "starts it with a command, run that command yourself to see its error output"
+                )
             return McpRpcError(leaf.code, leaf.error.message, leaf.error.data)
     for leaf in leaves:
         if isinstance(leaf, RecursionError):
@@ -549,7 +569,7 @@ class McpSession:
                 metadata=metadata,
             )
         except BaseException as exc:
-            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            if _must_propagate(exc, self._budget):
                 raise
             raise _translate_error(
                 exc, self._sdk, self._budget, method=method, timeout=self.timeout
@@ -707,7 +727,7 @@ async def open_mcp_session(
             await stack.enter_async_context(client)
             sdk_session = client.session
         except BaseException as exc:
-            if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            if _must_propagate(exc, budget):
                 raise
             if kind == "stdio":
                 for leaf in _iter_leaf_exceptions(exc):

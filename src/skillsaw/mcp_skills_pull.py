@@ -122,6 +122,21 @@ def _expand(value: str, *, workspace: Optional[Path] = None) -> str:
     return _ENV_REF.sub(substitute, value)
 
 
+def unset_variables(entry: Mapping[str, Any]) -> List[str]:
+    """Names a config entry's ``${VAR}`` references leave unexpanded."""
+    fields = ("url", "headers", "command", "args", "env", "cwd")
+    text = json.dumps([entry.get(name) for name in fields])
+    return sorted(
+        {
+            match.group(1)
+            for match in _ENV_REF.finditer(text)
+            if match.group(2) is None
+            and match.group(1) not in os.environ
+            and match.group(1) not in ("workspaceFolder", "workspaceFolderBasename")
+        }
+    )
+
+
 def parse_header(spec: str) -> tuple:
     """``Name: value`` from the command line."""
     name, sep, value = spec.partition(":")
@@ -693,6 +708,9 @@ def _examples(names: List[str], limit: int = 3) -> str:
 
 _OVER_SKILL_LIMIT = object()
 
+#: How many request timeouts one server's whole fetch may take.
+MAX_DURATION_TIMEOUTS = 20
+
 
 class _ServerPull:
     """Fetch one server's skills into ``<out_dir>/<label>``."""
@@ -749,7 +767,7 @@ class _ServerPull:
         return self.record
 
     async def _run_async(self, timeout: float) -> None:
-        max_duration = timeout * 20 if timeout > 0 else None
+        max_duration = timeout * MAX_DURATION_TIMEOUTS if timeout > 0 else None
 
         async def _drive() -> None:
             async with open_mcp_session(

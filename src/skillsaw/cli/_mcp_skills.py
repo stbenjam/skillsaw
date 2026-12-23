@@ -27,6 +27,7 @@ from ..mcp_skills_pull import (
     parse_header,
     prepare_output,
     pull,
+    unset_variables,
     url_target,
 )
 from ..paths import safe_resolve
@@ -59,6 +60,13 @@ def _targets(args) -> Tuple[List[ServerTarget], List[Tuple[str, str]]]:
         for name, entry in servers.items():
             try:
                 targets.append(config_target(name, entry, base))
+                unset = unset_variables(entry)
+                if unset and not getattr(args, "quiet", False):
+                    print(
+                        f"Warning: {terminal_safe(name)} uses environment variables that are "
+                        f"not set, so they are sent as written: {', '.join(unset)}",
+                        file=sys.stderr,
+                    )
             except SkipServerError as exc:
                 # Disabled entries and retired transports are benign skips.
                 if not getattr(args, "quiet", False):
@@ -132,6 +140,9 @@ def _fetch(args, out_dir: Path, kept: bool):
     except (PullError, McpMissingDependencyError) as exc:
         print(f"Error: {terminal_safe(exc)}", file=sys.stderr)
         sys.exit(1)
+    except KeyboardInterrupt:
+        print("Interrupted", file=sys.stderr)
+        sys.exit(130)
     if not quiet:
         _summarize(snapshot)
     return snapshot

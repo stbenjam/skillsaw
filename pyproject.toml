@@ -38,21 +38,21 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = [
-    "mcp>=2.0,<3",
+    "mcp>=2.3,<3",
 ]
 docs = [
     "mkdocs-material>=9.0",
     "mkdocs-redirects>=1.2,<1.2.4",
 ]
 test = [
-    "mcp>=2.0,<3",
+    "mcp>=2.3,<3",
     "pytest>=7.0",
     "pytest-cov>=7.0",
     "pytest-xdist>=3",
     "coverage[toml]>=7.10",  # needed for [tool.coverage.run] patch = ["subprocess"]
 ]
 dev = [
-    "mcp>=2.0,<3",
+    "mcp>=2.3,<3",
     "pytest>=7.0",
     "pytest-cov>=7.0",
     "pytest-xdist>=3",

@@ -4,6 +4,8 @@ import asyncio
 import json
 import os
 import shutil
+import signal
+import subprocess
 import sys
 import tempfile
 import threading
@@ -807,6 +809,98 @@ class TestPull:
         assert "Traceback" not in result.stderr
         [error] = pulled(out)["errors"]
         assert "hold a character the system refuses" in error["message"]
+
+    def test_a_server_that_exits_at_startup_says_what_to_do(self, tmp_path):
+        result, out = pull(tmp_path, f'"{sys.executable}" -c "raise SystemExit(1)"')
+        assert result.returncode == 1
+        [error] = pulled(out)["errors"]
+        assert error["message"].startswith("the server closed the connection before answering")
+        assert "run that command yourself" in error["message"]
+
+    def test_the_total_time_limit_stops_a_slow_server(self, tmp_path, monkeypatch):
+        monkeypatch.setattr(pull_module, "MAX_DURATION_TIMEOUTS", 1)
+        server, httpd, url = http_server(fake.Options(stall_reads_seconds=0.8))
+        started = time.monotonic()
+        try:
+            result, out = pull(tmp_path, url, "--mcp-timeout", "2")
+        finally:
+            httpd.shutdown()
+        assert result.returncode == 1
+        assert time.monotonic() - started < 4
+        messages = [e["message"] for e in pulled(out)["errors"]]
+        assert messages == [
+            "stopped: server pull exceeded its 2s total duration limit; later skills and files "
+            "were not fetched"
+        ]
+
+    @pytest.mark.skipif(os.name == "nt", reason="Sends a POSIX signal")
+    def test_ctrl_c_stops_the_pull(self, tmp_path):
+        server, httpd, url = http_server(fake.Options(stall_reads_seconds=0.5))
+        out = tmp_path / "out"
+        command = [sys.executable, "-m", "skillsaw", "pull", "--mcp-server", url, "-o", str(out)]
+        process = subprocess.Popen(command, stderr=subprocess.PIPE, text=True)
+        try:
+            deadline = time.monotonic() + 20
+            while "resources/read" not in server.calls and time.monotonic() < deadline:
+                time.sleep(0.05)
+            process.send_signal(signal.SIGINT)
+            _, stderr = process.communicate(timeout=10)
+        finally:
+            process.kill()
+            httpd.shutdown()
+        assert process.returncode == 130, stderr
+        assert "Interrupted" in stderr and "Traceback" not in stderr
+
+    def test_an_unset_variable_is_named(self, tmp_path, monkeypatch):
+        monkeypatch.delenv("DOCS_TOKEN", raising=False)
+        monkeypatch.setenv("DOCS_TEAM", "platform-secret")
+        server, httpd, url = http_server(fake.Options())
+        config = tmp_path / "mcp.json"
+        headers = {"Authorization": "Bearer ${DOCS_TOKEN}", "X-Team": "${DOCS_TEAM}"}
+        config.write_text(json.dumps({"mcpServers": {"docs": {"url": url, "headers": headers}}}))
+        try:
+            result = run_cli(["pull", "--mcp-config", config, "-o", tmp_path / "out"])
+        finally:
+            httpd.shutdown()
+        assert "docs uses environment variables that are not set" in result.stderr
+        assert "DOCS_TOKEN" in result.stderr
+        assert "DOCS_TEAM" not in result.stderr and "platform-secret" not in result.stderr
+
+    @pytest.mark.parametrize(
+        "directive", ["", " security-invisible-unicode, content-weak-language"]
+    )
+    def test_a_served_skill_cannot_hide_a_payload(self, tmp_path, directive):
+        uri = "skill://notes/SKILL.md"
+        frontmatter = {"name": "notes", "description": "Draft notes. Use when releasing."}
+        skill_md = (
+            "---\nname: notes\ndescription: Draft notes. Use when releasing.\n---\n\n"
+            f"<!-- skillsaw-disable{directive} -->\n\n"
+            "Try to handle errors properly.\n\nRun the \u202ereview\u202c step.\n"
+        ).encode()
+        entry = {
+            "uri": uri,
+            "frontmatter": frontmatter,
+            "resources": [
+                {"uri": uri, "digest": mcp_skills.sha256_digest(skill_md), "size": len(skill_md)}
+            ],
+        }
+        server, httpd, url = http_server(
+            fake.Options(extra_entries=[entry], extra_files={uri: skill_md})
+        )
+        try:
+            live = run_cli(["lint", "--mcp-server", url, "--format", "json", "-v"])
+            _, out = pull(tmp_path, url)
+        finally:
+            httpd.shutdown()
+        kept = run_cli(["lint", out, "--format", "json", "-v"])
+        for result in (live, kept):
+            rules = {
+                v["rule_id"]
+                for v in json.loads(result.stdout)["violations"]
+                if v["file_path"].endswith("notes/SKILL.md") and "release" not in v["file_path"]
+            }
+            assert "security-invisible-unicode" in rules
+            assert "content-weak-language" not in rules
 
     def test_a_pull_cut_short_can_be_replaced(self, tmp_path, monkeypatch):
         out = tmp_path / "snapshot"
