@@ -10,7 +10,7 @@ from skillsaw.diagnostics import safe_display
 from skillsaw.formats import cursor
 from skillsaw.rule import Rule, RuleViolation, Severity
 from skillsaw.rules.builtin.content_analysis import CursorHooksBlock
-from skillsaw.utils import is_finite_number
+from skillsaw.utils import is_finite_number, read_json_strict
 
 #: The only value Cursor's hooks schema accepts today.
 _SUPPORTED_VERSION = 1
@@ -113,10 +113,13 @@ class CursorHooksValidRule(Rule):
         violations: List[RuleViolation] = []
 
         for block in context.lint_tree.find(CursorHooksBlock):
-            if block.parse_error:
-                violations.append(
-                    self.violation(f"Invalid JSON: {block.parse_error}", file_path=block.path)
-                )
+            error = block.parse_error
+            if not error and type(block) is CursorHooksBlock:
+                # The block tolerates duplicate keys so the security rules can
+                # still scan the file. Only this rule reports them.
+                _, error = read_json_strict(block.path)
+            if error:
+                violations.append(self.violation(f"Invalid JSON: {error}", file_path=block.path))
                 continue
 
             data = block.raw_data

@@ -2276,6 +2276,12 @@ class TestHttpEncodingAndChunkedSizeCaps:
             res = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "out1"])
             assert "unset environment variable(s): MCP_MISSING_TOKEN" in res.stderr
 
+            entry = {"url": "https://mcp.example.com:${MCP_MISSING_TOKEN}/mcp"}
+            cfg.write_text(json.dumps({"mcpServers": {"api": entry}}))
+            res = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "refused"])
+            assert res.returncode == 1
+            assert "unset environment variable(s): MCP_MISSING_TOKEN" in res.stderr
+
             res_quiet = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "out2", "--quiet"])
             assert "MCP_MISSING_TOKEN" not in res_quiet.stderr
         finally:

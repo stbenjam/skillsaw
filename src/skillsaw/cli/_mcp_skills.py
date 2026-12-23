@@ -60,13 +60,6 @@ def _targets(args) -> Tuple[List[ServerTarget], List[Tuple[str, str]]]:
             unset: List[str] = []
             try:
                 targets.append(config_target(name, entry, base, unset=unset))
-                if unset and not getattr(args, "quiet", False):
-                    names = ", ".join(terminal_safe(var) for var in unset)
-                    print(
-                        f"Warning: {terminal_safe(name)} references unset environment "
-                        f"variable(s): {names}",
-                        file=sys.stderr,
-                    )
             except SkipServerError as exc:
                 # Disabled entries and retired transports are benign skips.
                 if not getattr(args, "quiet", False):
@@ -79,6 +72,14 @@ def _targets(args) -> Tuple[List[ServerTarget], List[Tuple[str, str]]]:
                 # multi-server config: record them as problems while still
                 # fetching the remaining servers.
                 config_errors.append((name, str(exc)))
+            # An unset variable is often why an entry was refused.
+            if unset and not getattr(args, "quiet", False):
+                names = ", ".join(terminal_safe(var) for var in unset)
+                print(
+                    f"Warning: {terminal_safe(name)} references unset environment "
+                    f"variable(s): {names}",
+                    file=sys.stderr,
+                )
     if not targets and not config_errors:
         raise PullError(f"{args.mcp_config} lists no server skillsaw can fetch from")
     return targets, config_errors

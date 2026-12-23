@@ -1433,6 +1433,9 @@ class TestAgentskills:
         fixed = run_cli(["fix", str(repo), "--rule", "content-unclosed-fence", "--suggest"])
         assert fixed.returncode == 0, fixed.stdout + fixed.stderr
         assert violations(run_lint(repo, "--rule", "content-unclosed-fence")) == []
+        content = skill.read_bytes()
+        run_cli(["fix", str(repo), "--rule", "content-unclosed-fence", "--suggest"])
+        assert skill.read_bytes() == content
 
     @pytest.mark.parametrize("package, host", [("", ".gemini"), ("services/web", ".codex")])
     def test_new_tool_links_keep_the_original_skill_path(self, tmp_path, package, host):
