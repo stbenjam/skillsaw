@@ -164,6 +164,9 @@ class TestManifestSchema:
         [
             ("1.0.0", "displayName", "Release tools", Severity.WARNING),
             ("1.1.0", "displayName", 42, Severity.ERROR),
+            ("1.0.0", "privacyPolicyUrl", "https://example.com/privacy", Severity.WARNING),
+            ("1.1.0", "privacyPolicyUrl", 42, Severity.ERROR),
+            ("1.1.0", "termsOfServiceUrl", 42, Severity.ERROR),
             ("1.1.0", "extensions", [], Severity.ERROR),
         ],
     )
