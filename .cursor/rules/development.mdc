@@ -248,9 +248,9 @@ per-ecosystem attach paths and loses its content silently.
   Muse, Cursor, Copilot, Grok, Antigravity, Agent Plugins — chosen from provenance in
   `build_lint_tree`, with a `<host>-hooks-valid` rule iterating it.
   `hooks-dangerous` and `hooks-prohibited` read the shared `HooksBlock`
-  base, so a new host needs no changes there. Exceptions:
-  `GeminiExtensionHooksBlock`, and `GrokPluginHooksBlock`, whose file another
-  adapter loads with no observable in 1.0.13.
+  base, so a new host needs no changes there. Exception:
+  `GrokPluginHooksBlock` has no shape rule — another adapter loads a Grok
+  plugin's hooks file, and 1.0.13 shows no observable.
 
 **Ecosystems and editor tools are different problems.** An *ecosystem*
 packages and installs content (Claude plugins, Codex, Grok Build, Agent
