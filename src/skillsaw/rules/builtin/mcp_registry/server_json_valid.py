@@ -29,6 +29,7 @@ from ._helpers import (
     is_clean_repository_subfolder,
     is_loopback_hostname,
     is_package_version_range,
+    is_private_hostname,
     is_release_source_placeholder,
     is_uri,
     is_version_range,
@@ -187,6 +188,22 @@ def _name_problem(value: object) -> Optional[str]:
             "underscores, and hyphens, with a letter or digit at each end"
         )
     return None
+
+
+def _is_installable(data: dict, schema_profile: McpRegistrySchemaProfile) -> bool:
+    """Whether a user can install, reach or read how to set up the server.
+
+    The Registry's ``ValidateSubmission`` (v1.8.41) requires it on every
+    publish, whatever schema the document declares. A website counts only over
+    HTTPS, the one scheme the Registry accepts for it.
+    """
+    website = data.get(schema_profile.website_url_field)
+    return bool(
+        data.get("packages")
+        or data.get("remotes")
+        or isinstance(website, str)
+        and _is_https_url(website)
+    )
 
 
 def _is_https_url(value: str) -> bool:
@@ -511,6 +528,12 @@ def _semantic_specs(
             "must be a structurally valid HTTPS URL template using a non-loopback host",
         ),
         _SemanticSpec(
+            "remote-private-host",
+            "remotes",
+            ".url",
+            "must name a public host; a self-hosted registry can set allow-private-remotes",
+        ),
+        _SemanticSpec(
             "remote-url-variable",
             "remotes",
             ".url",
@@ -632,6 +655,8 @@ def _collect_remote_semantics(
     remotes: object,
     semantic_policy: _SemanticPolicy,
     findings: _IndexedSemanticFindings,
+    *,
+    allow_private: bool,
 ) -> None:
     """Collect remote defects in one linear pass."""
     if not isinstance(remotes, list):
@@ -655,10 +680,17 @@ def _collect_remote_semantics(
             and (
                 analyzed_remote_url is None
                 or analyzed_remote_url.scheme != "https"
-                or is_loopback_hostname(analyzed_remote_url.hostname)
+                or not allow_private
+                and is_loopback_hostname(analyzed_remote_url.hostname)
             )
         ):
             findings.record("remote-url", index)
+        elif (
+            not allow_private
+            and analyzed_remote_url is not None
+            and is_private_hostname(analyzed_remote_url.hostname)
+        ):
+            findings.record("remote-private-host", index)
         if (
             semantic_policy.http_url_templates
             and analyzed_remote_url is not None
@@ -694,6 +726,14 @@ class McpRegistryServerJsonValidRule(Rule):
             "description": (
                 "Additional package registryType values accepted alongside "
                 "the vocabulary fixed by the document's schema version"
+            ),
+        },
+        "allow-private-remotes": {
+            "type": "bool",
+            "default": False,
+            "description": (
+                "Accept remotes on private or loopback hosts, for a self-hosted registry "
+                "that allows them"
             ),
         },
     }
@@ -852,8 +892,23 @@ class McpRegistryServerJsonValidRule(Rule):
             allowed_registry_types,
             indexed_findings,
         )
-        _collect_remote_semantics(data.get("remotes"), semantic_policy, indexed_findings)
+        _collect_remote_semantics(
+            data.get("remotes"),
+            semantic_policy,
+            indexed_findings,
+            allow_private=self.setting("allow-private-remotes") is True,
+        )
         _collect_icon_semantics(data.get("icons"), semantic_policy, indexed_findings)
+
+        if not _is_installable(data, schema_profile):
+            violations.append(
+                self.violation(
+                    "server.json must provide a package, a remote, or an HTTPS website URL; "
+                    "the Registry refuses a server with no way to install or reach it",
+                    file_path=block.path,
+                    fingerprint_discriminator="semantic:missing-install-option",
+                )
+            )
 
         repository = data.get("repository")
         if not _repository_url_is_official_shape(repository):
