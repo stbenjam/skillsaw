@@ -110,6 +110,9 @@ class TestNotAPlugin:
             ("version", 1, "string"),
             ("displayName", 42, "string"),
             ("display_name", 42, "string"),
+            ("skills", 5, "string or an array of strings"),
+            ("skills", {"dir": "skills"}, "string or an array of strings"),
+            ("skills", ["./skills", 5], "string or an array of strings"),
         ],
     )
     def test_field_types(self, tmp_path: Path, field: str, value, label: str) -> None:
@@ -117,6 +120,10 @@ class TestNotAPlugin:
         manifest[field] = value
         found = only(check(tmp_path, f"type-{field}", manifest), f"'{field}' must be a {label}")
         assert found.severity == Severity.ERROR
+
+    @pytest.mark.parametrize("value", ["./skills", ["./skills"], [], ["./skills", None], None])
+    def test_accepted_skills_values(self, tmp_path: Path, value) -> None:
+        assert check(tmp_path, "skills", {"name": "berth-tools", "skills": value}) == []
 
     def test_missing_manifest_under_a_forced_type(self, tmp_path: Path) -> None:
         """``--type antigravity-plugin`` is what asks for this check."""

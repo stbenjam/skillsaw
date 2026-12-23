@@ -81,11 +81,10 @@ class RepositoryType(Enum):
 # the rest. The Codex types belong here because Codex plugins ship
 # ``skills/<name>/SKILL.md`` in the same format, and a catalog repository's
 # plugin skills are discovered whether or not CODEX_PLUGIN was also inferred.
-# CODEX_PROJECT does not: ``.codex/`` is the project configuration layer, and
-# the skills Codex loads live in a plugin. The Grok plugin types are here for
-# the same reason as the Codex ones; GROK_PROJECT is not, because ``.grok/``
-# earns its skills through ``CONVENTIONAL_SKILL_DIRS`` instead. The ZCode
-# types follow the Grok split exactly.
+# CODEX_PROJECT does not: ``.codex/skills`` earns its skills through
+# ``CONVENTIONAL_SKILL_DIRS`` instead. The Grok plugin types are here for the
+# same reason as the Codex ones, and GROK_PROJECT is not for the same reason
+# as CODEX_PROJECT. The ZCode types follow the Grok split exactly.
 SKILL_REPO_TYPES = {
     RepositoryType.OPENCLAW_PLUGIN,
     RepositoryType.PI_PACKAGE,

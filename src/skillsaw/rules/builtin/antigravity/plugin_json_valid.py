@@ -29,8 +29,8 @@ class AntigravityPluginJsonValidRule(Rule):
     and the whole tree below it — skills, agents, hooks, MCP servers — goes
     unloaded. That is what puts the parse and type failures at ERROR.
 
-    Measured against ``agy`` 1.5.11, the manifest is parsed as JSONC (with
-    UTF-8 BOM stripping) into ``map[string]jsontext.Value`` with six typed
+    Measured against ``agy`` 1.6.3, the manifest is parsed as JSONC (with
+    UTF-8 BOM stripping) into ``map[string]jsontext.Value`` with seven typed
     fields (see ``PLUGIN_MESSAGE_FIELDS`` and ``PLUGIN_FIELD_ALIASES``).
     Every other key, ``$schema`` and ``author`` included, is discarded as
     unknown and the plugin still loads, so none of them is reported.
@@ -129,6 +129,9 @@ class AntigravityPluginJsonValidRule(Rule):
                 well_typed = isinstance(value, bool)
             else:
                 well_typed = isinstance(value, python_type) and not isinstance(value, bool)
+            if isinstance(value, list) and well_typed:
+                # A null element loads; any other non-string fails the manifest.
+                well_typed = all(item is None or isinstance(item, str) for item in value)
             if not well_typed:
                 violations.append(
                     self.violation(

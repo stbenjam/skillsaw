@@ -18,11 +18,10 @@ That is why a type error here is an error rather than a style note: the cost
 is the whole package, not the field.
 
 The manifest is parsed as JSONC (with UTF-8 BOM stripping) into an object
-with six typed fields — `name`, `description`, `disabled`, `logo`, `version`
-and `displayName` (also accepted under `display_name`). Measured against
-`agy` 1.5.11, `version` and `displayName` / `display_name` are typed: a
-number in any of them fails the plugin. Any string loads as `version`; semver
-is not enforced. Every other key, `$schema` and `author` included, is
+with seven typed fields — `name`, `description`, `disabled`, `logo`,
+`version`, `displayName` (also accepted under `display_name`) and `skills`.
+Measured against `agy` 1.6.3, a wrong type in any of them fails the plugin.
+Any string loads as `version`; semver is not enforced. Every other key, `$schema` and `author` included, is
 discarded as unknown and the plugin still loads, so none of them is reported.
 
 ## Severity
@@ -32,9 +31,9 @@ discarded as unknown and the plugin still loads, so none of them is reported.
 - `plugin.json` is missing, or is not a regular file.
 - Invalid JSONC, or a non-JSON constant (`NaN`, `Infinity`, `-Infinity`).
 - A non-null root that is not a JSON object.
-- A type error on the effective value of any of the six fields: `name`,
+- A type error on the effective value of any of the seven fields: `name`,
   `description`, `logo`, `version` and `displayName` / `display_name` must be
-  strings, `disabled` a boolean. When both `displayName` and `display_name`
+  strings, `disabled` a boolean, and `skills` a string or an array of strings. When both `displayName` and `display_name`
   are present, each key is checked independently.
 
 **Warnings** — the plugin loads in place but cannot be installed:
