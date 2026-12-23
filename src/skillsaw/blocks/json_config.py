@@ -90,10 +90,10 @@ def _as_str_list(value: Any) -> Optional[List[str]]:
 #: exactly the shape this union exists to catch.
 #:
 #: Codex and Muse Code spell the Windows variant ``commandWindows``, and both
-#: also accept ``command_windows``. This is deliberately a
+#: also accept ``command_windows``. Copilot runs ``exec`` without a shell. This is deliberately a
 #: superset of every host's own vocabulary: it drives scanning only, never
 #: validity — a shape rule reads its host's table in ``skillsaw.formats``.
-HOOK_COMMAND_FIELDS = VSCODE_HOOK_COMMAND_FIELDS + ("commandWindows", "command_windows")
+HOOK_COMMAND_FIELDS = VSCODE_HOOK_COMMAND_FIELDS + ("commandWindows", "command_windows", "exec")
 
 
 @dataclass
@@ -473,7 +473,8 @@ class HooksBlock(JsonConfigBlock):
     :class:`ClaudeHooksBlock`, ``codex-hooks-valid`` :class:`CodexHooksBlock`,
     ``muse-hooks-valid`` :class:`MuseHooksBlock`, ``grok-hooks-valid``
     :class:`GrokHooksBlock`, ``cursor-hooks-valid``
-    :class:`CursorHooksBlock`, and ``agent-plugin-hooks-valid``
+    :class:`CursorHooksBlock`, ``copilot-hooks-valid``
+    :class:`CopilotHooksBlock`, and ``agent-plugin-hooks-valid``
     :class:`AgentPluginHooksBlock` — so a file is checked against the vocabulary
     of the tool that will actually load it. The tree builder picks the
     subclass from where the file lives and who claims the directory.
@@ -481,7 +482,7 @@ class HooksBlock(JsonConfigBlock):
     :attr:`events` parses the nested shape Claude Code defined and Codex,
     Muse Code and Grok Build adopted: ``{hooks: {Event: [{matcher?, hooks: [{type,
     command, ...}]}]}}``. A host with a different shape overrides it
-    (Cursor, Agent Plugins).
+    (Cursor, Copilot, Agent Plugins).
     """
 
     category: str = "hooks"

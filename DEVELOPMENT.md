@@ -127,7 +127,8 @@ See `.claude/rules/development.md` for the full guide. Key points:
   `False` for opt-in; never `True` for new rules) and `default_severity()`.
   `LinterConfig.default()` is generated from these
 - Set `repo_types` to control when `enabled: auto` fires
-- Set `since` to the next release version so existing configs aren't surprised
+- Set `since` to the version on `main` (`src/skillsaw/__init__.py`), so configs pinned to an
+  older version do not get the rule. A test rejects a later version
 - Report line numbers in violations whenever possible
 - Add tests in `tests/test_<category>.py`
 - Run `make update` to regenerate docs

@@ -41,6 +41,7 @@ from .blocks import (
     CommandBlock,
     ContextFileBlock,
     CopilotAgentBlock,
+    CopilotHooksBlock,
     CopilotPromptBlock,
     CursorCommandBlock,
     CursorHooksBlock,
@@ -105,6 +106,7 @@ from .formats.codex import (
 from .formats.codex_manifest import codex_manifest_view
 from .discovery import AGENT_MEMORY_DIR, AGENT_MEMORY_INDEX
 from .discovery.claude import claude_declared_mcp_files
+from .discovery.copilot import hook_files as copilot_hook_files
 from .discovery.excludes import is_root_or_ancestor_excluded
 from .discovery.codex_instructions import probe_file
 from .discovery.opencode import contained_instruction_globs
@@ -1198,6 +1200,10 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
                 block_cls,
                 content_suppressed=_is_apm_compiled_github(directory),
             )
+
+    # Copilot reads hooks from the repository root's ``.github/`` only.
+    for hooks_file in copilot_hook_files(context.root_path):
+        _add_project_hooks(state, root, hooks_file, CopilotHooksBlock)
 
     for vscode_dir in context.agent_tool_dirs(".vscode"):
         state.add_parser_block(root, vscode_dir / "mcp.json", VsCodeMcpBlock)

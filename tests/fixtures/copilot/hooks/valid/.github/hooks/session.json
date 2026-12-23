@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      { "type": "command", "bash": "./scripts/setup-env.sh", "powershell": "./scripts/setup-env.ps1", "cwd": ".", "timeoutSec": 30 }
+    ],
+    "preToolUse": [
+      { "matcher": "bash|edit", "bash": "./scripts/check-tool.sh" },
+      { "exec": "node", "args": ["scripts/audit-tool.mjs", "--strict"] }
+    ],
+    "postToolUse": [
+      { "type": "http", "url": "https://audit.example.com/copilot/tool-use", "headers": { "X-Team": "platform" } }
+    ]
+  }
+}

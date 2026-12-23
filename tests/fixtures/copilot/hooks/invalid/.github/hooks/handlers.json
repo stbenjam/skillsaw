@@ -1,0 +1,13 @@
+{
+  "version": "1",
+  "hooks": {
+    "preToolUse": [
+      { "type": "command", "timeoutSec": 10 },
+      { "type": "webhook", "url": "https://audit.example.com/copilot" },
+      "./scripts/check-tool.sh",
+      { "matcher": "Bash", "hooks": [{ "type": "http" }] }
+    ],
+    "sessionStart": { "type": "command", "bash": "./scripts/setup-env.sh" },
+    "beforeTool": [{ "type": "command", "bash": "./scripts/audit.sh" }]
+  }
+}
