@@ -430,8 +430,10 @@ class RepositoryContext(
         """
         self._resolve_cache.clear()
         # A removed Pi declaration changes a skill's role, not its visibility.
+        # Preserve discovery order so newer project skill directories listed
+        # after established ones do not steal ownership of linked SKILL.md files.
         pi_candidates = set(self._pi_portable_skills)
-        self.skills = sorted(set(self.skills) | pi_candidates)
+        self.skills = list(dict.fromkeys((*self.skills, *sorted(pi_candidates))))
         self._pi_portable_skills = []
         if self.exclude_patterns:
             codex_before = list(self.codex_plugins)

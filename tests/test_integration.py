@@ -1383,6 +1383,31 @@ class TestAgentskills:
         owner = ".zcode/commands/review.md" if also_command else ".claude/skills/review/SKILL.md"
         assert {v["file_path"] for v in violations(prose)} == {owner}
 
+    @pytest.mark.parametrize(
+        "hosts, expected_owner",
+        [
+            ((".cursor", ".codex"), ".cursor/skills/review/SKILL.md"),
+            ((".cursor", ".github", ".codex"), ".cursor/skills/review/SKILL.md"),
+            ((".claude", ".augment"), ".claude/skills/review/SKILL.md"),
+        ],
+    )
+    def test_file_level_skill_symlinks_preserve_established_host_precedence(
+        self, tmp_path, hosts, expected_owner
+    ):
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        workflow = repo / ".agents/workflows/review.md"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("---\nname: review\n---\n\nBody.\n")
+        for host in hosts:
+            skill = repo / host / "skills/review/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.symlink_to(workflow)
+
+        result = run_lint(repo, "--rule", "agentskill-valid")
+        assert [(v["file_path"], v["message"]) for v in violations(result)] == [
+            (expected_owner, "Missing required 'description' field")
+        ]
+
     @pytest.mark.parametrize("package, host", [("", ".gemini"), ("services/web", ".codex")])
     def test_new_tool_links_keep_the_original_skill_path(self, tmp_path, package, host):
         repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
