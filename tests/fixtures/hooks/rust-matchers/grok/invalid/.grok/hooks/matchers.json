@@ -11,15 +11,6 @@
         ]
       },
       {
-        "matcher": "(?=Bash)",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/audit/not-an-executable"
-          }
-        ]
-      },
-      {
         "matcher": "(?U)(Bash",
         "hooks": [
           {
@@ -84,24 +75,6 @@
       },
       {
         "matcher": "\\U{42}(",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/audit/not-an-executable"
-          }
-        ]
-      },
-      {
-        "matcher": "[(?x)](?=foo)",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "/audit/not-an-executable"
-          }
-        ]
-      },
-      {
-        "matcher": "\\(?x)(?=foo)",
         "hooks": [
           {
             "type": "command",

@@ -38,13 +38,19 @@ Severity reflects how much of the hook configuration is affected by an issue:
   `matcher` that is not a string.
 - A regex `matcher` that does not compile under Rust's regex engine. Rust's
   regex syntax supports Unicode property classes (`\p{...}`) and set operations
-  (`&&`, `--`, `~~`), but does not support lookarounds, backreferences, or
-  conditional groups. Matchers longer than 1,000 characters are skipped to keep
+  (`&&`, `--`, `~~`), but not conditional, atomic, or comment groups. Grok Build
+  2.0.15 loads look-around and numbered backreferences through a second regex
+  engine, so a matcher that uses them is not checked. Matchers longer than 1,000 characters are skipped to keep
   checks responsive.
 - A handler that is not an object, has no `type`, or uses an unsupported
   `type` (supported types are `command` and `http`).
 - A `command` handler missing a `command` string, or an `http` handler missing
   a `url` string.
+- An `http` handler whose `url` Grok refuses to post to. Since 2.0.15 the URL
+  must use `https://` and name a public host; `http://` and `https://` both
+  work for a loopback host (`localhost`, `127.0.0.0/8`, or `::1`). Private,
+  link-local, and reserved IP addresses are refused. A URL with a `$VARIABLE`
+  in its scheme or host is not checked, because Grok expands it at run time.
 - Handler fields with the wrong data type: `type`, `command`, `url` and
   `onFailure` must be strings; `args` an array of strings; `timeout` a
   non-negative number; `failClosed` (or `fail_closed`) a boolean, not `null`;
@@ -145,7 +151,7 @@ condition makes Grok skip the `PreToolUse` one:
 - Write `args` as an array of strings, one per argument, and `failClosed` as
   `true` or `false`.
 - Provide each handler with `"type": "command"` and a `command` string, or
-  `"type": "http"` and a `url` string.
+  `"type": "http"` and an `https://` `url`.
 - Keep `env` values as strings. Variables provided by Grok's runner do not
   need to be repeated in `env`.
 - Use standard Grok event names or supported aliases.
@@ -165,7 +171,8 @@ Matcher validation is conservative: it translates Rust inline flags and
 braced hexadecimal escapes only for syntax checking. For example,
 `Bash|(?i)Write`, `(?-u:\w+)`, `(?U).*`, `\x{42}ash`, `\u{42}ash` and
 `\U{42}ash` are accepted.
-Unclosed groups/classes and unsupported look-around/backreferences are still
-reported in the checked subset. Extended-mode (`x`) patterns are left
-unresolved because comments change tokenization. No finding is a complete
+Unclosed groups/classes are still reported in the checked subset. Patterns
+with look-around or a numbered backreference are left unresolved because Grok compiles
+them with a different engine, and extended-mode (`x`) patterns because
+comments change tokenization. No finding is a complete
 Rust regex validation guarantee.

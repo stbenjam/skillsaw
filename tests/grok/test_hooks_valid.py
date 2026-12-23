@@ -733,17 +733,17 @@ def test_a_rust_only_atom_does_not_waive_the_rest_of_the_pattern(tmp_path, match
 @pytest.mark.parametrize(
     ("matcher", "detail"),
     [
-        (r"(?<=x)y", "Rust's regex has no look-around"),
-        ("(?=Write)Write", "Rust's regex has no look-around"),
-        (r"(a)\1", "Rust's regex has no backreferences"),
+        ("(?>ab)c", "Rust's regex has no atomic groups"),
         ("(?P<n>a)(?P=n)", "Rust's regex has no backreferences"),
+        (r"(?P<n>a)\k<n>", "Rust's regex has no backreferences"),
+        ("(a)?(?(1)b|c)", "Rust's regex has no conditional groups"),
+        (r"a\Z", r"Rust's regex has no \Z anchor (write \z)"),
     ],
 )
 def test_a_construct_python_accepts_and_rust_refuses_is_named(tmp_path, matcher, detail) -> None:
-    """Compiling with `re` cannot see these. Python accepts look-around and
-    backreferences; Rust, a finite-automaton engine, has neither, and Grok
-    drops the matcher group without a word. Verified against Grok Build
-    1.0.13: `(?<=x)y` and `(a)\\1` each lost their group."""
+    """Compiling with `re` cannot see these: Python accepts them, Rust's
+    engine has none, and Grok drops the matcher group. Verified against Grok
+    Build 2.0.15."""
     repo = repo_with_hooks(
         tmp_path,
         f"unsupported-{abs(hash(matcher))}",
@@ -755,6 +755,66 @@ def test_a_construct_python_accepts_and_rust_refuses_is_named(tmp_path, matcher,
     assert len(violations) == 1
     assert violations[0].severity == Severity.WARNING
     assert violations[0].message.endswith(f"does not compile: {detail}")
+
+
+@pytest.mark.parametrize("matcher", [r"(?<=x)y", "^(?!mcp__)", "(?=Write)Write", r"(a)\1"])
+def test_look_around_and_backreferences_load(tmp_path, matcher) -> None:
+    """Grok 2.0.15 compiles these with its backtracking engine."""
+    handler = {"type": "command", "command": "./audit.sh"}
+    repo = repo_with_hooks(tmp_path, "fallback", hooks_doc("PreToolUse", handler, matcher=matcher))
+
+    assert check(repo) == []
+
+
+@pytest.mark.parametrize(
+    ("url", "problem"),
+    [
+        ("http://hooks.example.com/turn", "uses plain http://"),
+        ("http://hooks.example.com/${TOKEN}", "uses plain http://"),
+        ("http://hooks.localhost/turn", "uses plain http://"),
+        ("ftp://hooks.example.com/", "must use https://"),
+        ("hooks.example.com/turn", "must be an absolute URL"),
+        ("hooks.example.com:8080/turn", "must be an absolute URL"),
+        ("localhost:8080/${TURN}", "must be an absolute URL"),
+        ("mailto:ops@example.com", "must be an absolute URL"),
+        ("", "must be an absolute URL"),
+        ("https://", "has no host"),
+        ("https://10.0.0.1/turn", "names a private or reserved address"),
+        ("https://169.254.169.254/", "names a private or reserved address"),
+        ("https://[fc00::1]/", "names a private or reserved address"),
+        ("https://224.0.0.1/", "names a private or reserved address"),
+    ],
+)
+def test_an_http_handler_url_grok_refuses(tmp_path, url, problem) -> None:
+    """Each URL was refused by `grok inspect` 2.0.15: "the hook is not loaded"."""
+    repo = repo_with_hooks(tmp_path, "url", hooks_doc("Stop", {"type": "http", "url": url}))
+
+    found = only(check(repo), "'url'")
+    assert found.severity == Severity.WARNING
+    assert problem in found.message
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://hooks.example.com/turn",
+        "https://8.8.8.8/",
+        "http://localhost:8080/turn",
+        "http://LOCALHOST/",
+        "http://127.0.0.2/",
+        "http://127.1/",
+        "http://[::1]/",
+        "http://[::ffff:127.0.0.1]/",
+        "https:/hooks.example.com/turn",
+        "${HOOK_URL}",
+        "http://${HOOK_HOST}/turn",
+        "http://localhost:${PORT}/turn",
+    ],
+)
+def test_an_http_handler_url_grok_loads(tmp_path, url) -> None:
+    repo = repo_with_hooks(tmp_path, "url", hooks_doc("Stop", {"type": "http", "url": url}))
+
+    assert check(repo) == []
 
 
 @pytest.mark.parametrize("matcher", [r"\(?=", "[(?=]"])
