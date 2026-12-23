@@ -547,6 +547,14 @@ class ClaudeHooksBlock(HooksBlock):
     gets: both hosts read it, and its established results are Claude's.
     """
 
+    @property
+    def modules(self) -> List[str]:
+        """Paths of the hook modules Claude Code loads beside, or instead of, ``hooks``."""
+        declared = (self.raw_data or {}).get("modules")
+        if not isinstance(declared, list) or not all(isinstance(m, str) for m in declared):
+            return []
+        return declared
+
 
 @dataclass(eq=False)
 class CodexHooksBlock(HooksBlock):
@@ -1461,7 +1469,8 @@ class VsCodeMcpBlock(McpBlock):
     non_server_keys: ClassVar[frozenset] = frozenset({"inputs", "sandbox"})
     claude_builtins_reserved: ClassVar[bool] = False
     usable_connection_fields: ClassVar[FrozenSet[str]] = ALL_CONNECTION_FIELDS
-    strict_json: ClassVar[bool] = True
+    # VS Code reads the file with comments and trailing commas allowed.
+    jsonc: ClassVar[bool] = True
 
     def tree_label(self) -> str:
         return "mcp.json (VS Code MCP)"

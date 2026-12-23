@@ -20,6 +20,10 @@ file counts as invalid JSON: Claude Code's parser rejects the whole file.
 A legal numeric literal such as `1e400` in ignored extension metadata is
 accepted, as are quoted strings containing the words `NaN` or `Infinity`.
 
+A file may list hook modules under `modules`, as in
+`{"modules": ["./register.tsx"]}`, beside or instead of `hooks`. A file with
+neither configures nothing and is an error.
+
 A `matcher` must be a string. Claude Code ignores an entry whose `matcher`
 is an array, object, number or `null`, so none of its hooks run. Write
 alternatives as one regular expression (`"Edit|Write"`), or omit `matcher`

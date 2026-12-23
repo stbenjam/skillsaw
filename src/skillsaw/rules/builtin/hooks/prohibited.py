@@ -13,6 +13,7 @@ from skillsaw.context import RepositoryContext
 from ._events import unique_hook_events
 from skillsaw.rules.builtin.content_analysis import (
     AgentBlock,
+    ClaudeHooksBlock,
     CopilotAgentBlock,
     DevinSkillBlock,
     HookEventConfig,
@@ -188,11 +189,25 @@ class HooksProhibitedRule(Rule):
                     )
         return violations
 
+    def _check_modules(self, block: ClaudeHooksBlock) -> List[RuleViolation]:
+        """Hook modules, which Claude Code loads as code of their own."""
+        verdict = "non-allowlisted module" if self.setting("allowlist") else "hooks are prohibited"
+        return [
+            self.violation(
+                f"Hook module: {verdict} — {safe_display(identity)!r}", file_path=block.path
+            )
+            for identity in (f"module:{path}" for path in block.modules)
+            if not self._is_allowed(identity)
+        ]
+
     def check(self, context: RepositoryContext) -> List[RuleViolation]:
         violations = []
 
         for path, events in unique_hook_events(context.lint_tree.find(HooksBlock)):
             violations.extend(self._check_events(events, path))
+
+        for block in context.lint_tree.find(ClaudeHooksBlock):
+            violations.extend(self._check_modules(block))
 
         for block in context.lint_tree.find(SettingsBlock):
             if block.parse_error:

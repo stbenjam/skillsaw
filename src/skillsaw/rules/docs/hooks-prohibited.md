@@ -11,7 +11,8 @@ copy, `.claude/settings*.json`, **skill/agent frontmatter** (`hooks:` key),
 `<repo>/.codex/hooks.json` and any package's `.codex/hooks.json`, the
 `[hooks]` tables of a `.codex/config.toml`,
 `.muse/hooks.json`, Grok Build's `.grok/hooks/*.json`, Cursor's
-`.cursor/hooks.json`, Google Antigravity's `hooks.json` in a
+`.cursor/hooks.json`, GitHub Copilot's `.github/hooks/*.json`, a Gemini CLI
+extension's `hooks/hooks.json`, Google Antigravity's `hooks.json` in a
 customization root (`.agents/`, `.agent/`, `_agents/`, `_agent/`) or in one
 of its plugins, and an Agent Plugins 1.1.0 package's root `hooks.json`.
 
@@ -82,6 +83,9 @@ that say what it invokes:
 | `http` | `http:<url>` |
 | `prompt` | `prompt:<prompt>` |
 | `agent` | `agent:<prompt>` |
+
+A Claude Code hook module, listed under `modules` in `hooks/hooks.json`, is
+named `module:<path>`.
 
 A handler missing those fields falls back to its bare type — `http` on its
 own, say. That entry permits every payload-less `http` handler in the

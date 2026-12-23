@@ -1822,6 +1822,36 @@ def test_prohibited_blocks_all_hooks(temp_dir):
     assert "prohibited" in violations[0].message
 
 
+@pytest.mark.parametrize(
+    "data, expected",
+    [
+        ({"modules": ["./register.tsx"]}, []),
+        ({"modules": ["./register.tsx"], "hooks": {}}, []),
+        ({}, ["hooks.json must contain a 'hooks' key"]),
+        ({"modules": []}, ["'modules' must be a non-empty array of paths"]),
+        ({"modules": "./register.tsx"}, ["'modules' must be a non-empty array of paths"]),
+        ({"modules": [1]}, ["'modules' must be a non-empty array of paths"]),
+    ],
+)
+def test_modules_stand_in_for_hooks(temp_dir, data, expected):
+    context = RepositoryContext(_make_hooks_plugin(temp_dir, data))
+    assert [v.message for v in ClaudeHooksValidRule().check(context)] == expected
+
+
+def test_prohibited_inventories_hook_modules(temp_dir):
+    context = RepositoryContext(
+        _make_hooks_plugin(temp_dir, {"modules": ["./register.tsx", "./theme.tsx"]})
+    )
+    assert [v.message for v in HooksProhibitedRule().check(context)] == [
+        "Hook module: hooks are prohibited — 'module:./register.tsx'",
+        "Hook module: hooks are prohibited — 'module:./theme.tsx'",
+    ]
+    allowed = HooksProhibitedRule({"allowlist": ["module:./register.tsx"]})
+    assert [v.message for v in allowed.check(context)] == [
+        "Hook module: non-allowlisted module — 'module:./theme.tsx'"
+    ]
+
+
 def test_prohibited_allowlist_permits(temp_dir):
     """Allowlisted commands should pass."""
     plugin_dir = _make_hooks_plugin(

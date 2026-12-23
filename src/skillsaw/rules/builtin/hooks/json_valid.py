@@ -159,9 +159,13 @@ class ClaudeHooksValidRule(Rule):
                     continue
 
             if "hooks" not in data:
-                violations.append(
-                    self.violation("hooks.json must contain a 'hooks' key", file_path=block.path)
-                )
+                if not block.modules:
+                    message = (
+                        "'modules' must be a non-empty array of paths"
+                        if "modules" in data
+                        else "hooks.json must contain a 'hooks' key"
+                    )
+                    violations.append(self.violation(message, file_path=block.path))
                 continue
 
             raw_hooks = data["hooks"]

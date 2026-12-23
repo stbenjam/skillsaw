@@ -3730,6 +3730,20 @@ class TestEditorTools:
         target.write_text(json.dumps(payload))
         return repo
 
+    def test_vscode_config_allows_comments_and_trailing_commas(self, tmp_path):
+        repo = self._mcp_repo(tmp_path, "jsonc", ".vscode/mcp.json", {})
+        (repo / ".vscode" / "mcp.json").write_text("""{
+  // Shared by the web team.
+  "servers": {
+    "docs": {"type": "http", "url": "https://docs.example/mcp"},
+    "search": {"type": "stdio"},
+  },
+}
+""")
+        assert [v["message"] for v in by_rule(run_lint(repo))["mcp-valid-json"]] == [
+            "MCP server 'search' with type 'stdio' must have a 'command' field"
+        ]
+
     def test_vscode_wrapper_pasted_into_mcp_json_names_the_right_key(self, tmp_path):
         """Copying a VS Code config to .mcp.json is the common direction of this mistake."""
         repo = self._mcp_repo(
