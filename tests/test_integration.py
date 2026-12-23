@@ -5634,6 +5634,24 @@ class TestApm:
         assert summary(r)["errors"] == 0
         assert summary(r)["warnings"] == 0
 
+    def test_yaml_anchor_in_manifest_is_reported_at_its_line(self, tmp_path):
+        """`apm install` 1.0.0 fails on any anchor or alias in apm.yml."""
+        repo = copy_fixture("apm/anchors", tmp_path)
+        r = run_lint(repo, "--rule", "apm-yaml-valid")
+        assert r["rc"] == 1
+        (found,) = by_rule(r)["apm-yaml-valid"]
+        assert found["severity"] == "error"
+        assert (found["file_path"], found["line"]) == ("apm.yml", 6)
+        assert "'&team-targets'" in found["message"]
+
+    def test_quoted_and_glob_sigils_are_not_anchors(self, tmp_path):
+        repo = copy_fixture("apm/anchors", tmp_path)
+        (repo / "apm.yml").write_text(
+            "name: r&d-toolkit\nversion: 1.0.0\ndescription: 'Q&A *notes*'\n"
+            "scripts:\n  lint: skillsaw lint docs/* && echo ok  # &not *an alias\n"
+        )
+        assert violations(run_lint(repo, "--rule", "apm-yaml-valid")) == []
+
     def test_memory_only_package_passes(self, tmp_path):
         """APM discovers `.apm/memory/*.memory.md` as context primitives"""
         repo = copy_fixture("apm/memory-only", tmp_path)

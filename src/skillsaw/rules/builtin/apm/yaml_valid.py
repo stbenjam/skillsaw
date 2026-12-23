@@ -2,12 +2,34 @@
 Rule: apm-yaml-valid
 """
 
-from typing import List
+from pathlib import Path
+from typing import List, Optional, Tuple
+
+import yaml
+from yaml.tokens import AliasToken, AnchorToken
 
 from skillsaw.rule import Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
+from skillsaw.diagnostics import safe_display
 from skillsaw.lint_target import ApmConfigNode
 from skillsaw.rules.builtin.utils import commented_key_line, read_yaml_commented
+from skillsaw.utils import _SAFE_LOADER, read_text
+
+
+def _first_anchor(path: Path) -> Optional[Tuple[str, int]]:
+    """The first YAML anchor or alias in *path*, as ``(spelling, line)``."""
+    content = read_text(path) or ""
+    if "&" not in content and "*" not in content:
+        return None
+    try:
+        for token in yaml.scan(content, Loader=_SAFE_LOADER):
+            if isinstance(token, (AnchorToken, AliasToken)):
+                sigil = "&" if isinstance(token, AnchorToken) else "*"
+                return f"{sigil}{token.value}", token.start_mark.line + 1
+    except yaml.YAMLError:
+        # The file parsed already, so only the two parsers disagree here.
+        return None
+    return None
 
 
 class ApmYamlValidRule(Rule):
@@ -53,6 +75,20 @@ class ApmYamlValidRule(Rule):
                 )
             )
             return violations
+
+        anchor = _first_anchor(apm_yml)
+        if anchor is not None:
+            # APM 1.0.0 refuses the manifest before any command touches the
+            # project (OpenAPM req-mf-020). It names the first one only too.
+            spelling, line = anchor
+            violations.append(
+                self.violation(
+                    f"apm.yml uses YAML anchor or alias '{safe_display(spelling)}', which "
+                    "APM refuses; write the value out in full wherever it is used",
+                    file_path=apm_yml,
+                    line=line,
+                )
+            )
 
         if not isinstance(data, dict):
             violations.append(

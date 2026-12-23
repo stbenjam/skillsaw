@@ -29,6 +29,14 @@ Package `src/skillsaw/rules/builtin/apm/`:
   non-empty-string requirement on both — re-check against the manifest spec.
   `description` is optional upstream; requiring it produced false positives
   (issue #472's sibling), so do not add it back without a spec change.
+- `apm-yaml-valid` reports the first YAML anchor or alias. OpenAPM `req-mf-020`
+  requires consumers to reject them, and `apm install --dry-run` 1.0.0 exits with
+  "apm.yml must not use YAML anchors" (`src/apm_cli/models/manifest_io.py`). The
+  same module rejects duplicate top-level keys, which skillsaw's YAML parser
+  already reports. The CLI is on PyPI as `apm-cli`; probe claims in a scratch venv.
+- Synced with v1.0.0 (2026-12-23). `.apm/` primitive directories are unchanged from
+  v0.33.0. The singular `target:` key is deprecated with a warning from APM itself,
+  so skillsaw does not repeat it.
 - `structure_valid.py` hand-copies the expected `.apm/` subdirectory names — re-check
   against the current directory layout. `memory/` is absent from the user docs
   but released source (`apm_cli/primitives/discovery.py`, v0.33.0) discovers
