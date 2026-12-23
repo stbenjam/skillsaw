@@ -1124,10 +1124,7 @@ class Linter:
             return False
         # The server controls both SKILL.md and the resources bundled with it.
         if violation.rule_id in SECURITY_RULE_IDS:
-            return not any(
-                violation.file_path.is_relative_to(skill)
-                for skill in self.context.mcp_snapshot_skills()
-            )
+            return not self.context.is_mcp_snapshot_file(violation.file_path)
         return True
 
     def _generator_copies(self):

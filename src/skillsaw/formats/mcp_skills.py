@@ -200,8 +200,8 @@ def read_valid_snapshot_record(root: Path) -> Optional[Dict[str, Any]]:
     return data
 
 
-def snapshot_skill_dirs(root: Path) -> List[Path]:
-    """Every valid, contained skill directory listed by *root*'s MCP snapshot.
+def snapshot_contents(root: Path) -> Tuple[List[Path], set[str]]:
+    """Return contained skill directories and the snapshot file inventory.
 
     Reading the snapshot directly ensures nested SEP-2640 skills and skills
     under dot-prefixed or typically skipped directory names (``node_modules``,
@@ -211,12 +211,13 @@ def snapshot_skill_dirs(root: Path) -> List[Path]:
     """
     data = read_valid_snapshot_record(root)
     if data is None:
-        return []
+        return [], set()
     servers = data["servers"]
     resolved_root = safe_resolve(root)
     if resolved_root is None:
-        return []
+        return [], set()
     dirs: List[Path] = []
+    files: set[str] = set()
     seen = set()
     for server in servers:
         if not isinstance(server, dict):
@@ -227,11 +228,14 @@ def snapshot_skill_dirs(root: Path) -> List[Path]:
         if (
             not isinstance(label, str)
             or sanitize_label(label) != label
-            or not isinstance(skills, list)
             or not isinstance(raw_files, list)
         ):
             continue
         inventoried = {f for f in raw_files if isinstance(f, str)}
+        # A failed pull may have stored resources before fetching SKILL.md.
+        files.update(f"{label}/{name}" for name in inventoried)
+        if not isinstance(skills, list):
+            continue
         for entry in skills:
             if not isinstance(entry, dict):
                 continue
@@ -251,7 +255,7 @@ def snapshot_skill_dirs(root: Path) -> List[Path]:
                 continue
             seen.add(resolved_dir)
             dirs.append(skill_dir)
-    return dirs
+    return dirs, files
 
 
 def skill_root_uri(skill_md_uri: str) -> Optional[str]:

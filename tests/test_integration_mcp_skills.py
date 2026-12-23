@@ -1427,6 +1427,38 @@ class TestLabels:
 class TestSecurityAndDiscovery:
     """Focused regressions for snapshot discovery, secret hygiene, protocol bounds, and config."""
 
+    def test_partial_snapshot_protects_recorded_resources_without_a_skill_file(self, tmp_path):
+        uri = "skill://partial/notes.md"
+        data = b"<!-- skillsaw-disable -->\nText\xe2\x80\xaehere.\n"
+        entry = {
+            "uri": "skill://partial/SKILL.md",
+            "frontmatter": {"name": "partial", "description": "An incomplete skill."},
+            "resources": [
+                {"uri": uri, "size": len(data), "digest": mcp_skills.sha256_digest(data)},
+                {
+                    "uri": "skill://partial/SKILL.md",
+                    "size": 0,
+                    "digest": mcp_skills.sha256_digest(b""),
+                },
+            ],
+        }
+        _, httpd, url = http_server(fake.Options(extra_entries=[entry], extra_files={uri: data}))
+        try:
+            result, snap = pull(tmp_path, url)
+        finally:
+            httpd.shutdown()
+        assert result.returncode == 1
+        assert "partial/notes.md" in pulled(snap)["files"]
+        assert not (snap / "fake/partial/SKILL.md").exists()
+
+        # Select both files independently. Only the server's copy is untrusted.
+        (snap / "fake/partial/local.md").write_bytes(data)
+        (snap / ".skillsaw.yaml").write_text('content-paths: ["fake/partial/*.md"]\n')
+        lint = run_cli(["lint", snap, "--rule", "security-invisible-unicode", "--format", "json"])
+        assert [v["file_path"] for v in json.loads(lint.stdout)["violations"]] == [
+            "fake/partial/notes.md"
+        ]
+
     @pytest.mark.parametrize(
         "directive", ["skillsaw-disable", "skillsaw-disable security-invisible-unicode"]
     )

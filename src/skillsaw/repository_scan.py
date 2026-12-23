@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import List, Optional, Set, TYPE_CHECKING, Tuple
 
@@ -13,7 +14,7 @@ from .formats.codex_instructions import candidate_filenames
 from .formats.openclaw import MANIFEST
 from .repository_types import RepositoryType, TOOL_REPO_TYPES
 from .utils import read_json
-from .paths import contained_resolve, safe_resolve
+from .paths import contained_resolve, relative_to_str, safe_resolve
 
 if TYPE_CHECKING:
     from .discovery.detect import RepositoryScan
@@ -274,22 +275,29 @@ class RepositoryScanMixin:
     #: differently by two callers that both believe they agree.
     _WALK_SKIP_DIRS = detect_discovery.WALK_SKIP_DIRS
 
+    def _load_mcp_snapshot(self) -> None:
+        if not hasattr(self, "_mcp_snapshot_files"):
+            from .formats.mcp_skills import snapshot_contents
+
+            self._mcp_snapshot_dirs, self._mcp_snapshot_files = snapshot_contents(self.root_path)
+            self._mcp_snapshot_skill_resolved = frozenset(
+                r for p in self._mcp_snapshot_dirs if (r := safe_resolve(p)) is not None
+            )
+
     def mcp_snapshot_skills(self) -> List[Path]:
         """Cached skill directories declared by a root ``mcp-skills-snapshot.json``."""
-        cached = getattr(self, "_mcp_snapshot_skills_cache", None)
-        if cached is None:
-            from .formats.mcp_skills import snapshot_skill_dirs
+        self._load_mcp_snapshot()
+        return list(self._mcp_snapshot_dirs)
 
-            cached = snapshot_skill_dirs(self.root_path)
-            self._mcp_snapshot_skills_cache = cached
-            self._mcp_snapshot_skill_resolved = frozenset(
-                r for p in cached if (r := safe_resolve(p)) is not None
-            )
-        return list(cached)
+    def is_mcp_snapshot_file(self, path: Path) -> bool:
+        """Whether a server supplied this file, even in a partial snapshot."""
+        self._load_mcp_snapshot()
+        relative = relative_to_str(path, self.root_path)
+        return relative is not None and relative.replace(os.sep, "/") in self._mcp_snapshot_files
 
     def is_mcp_snapshot_skill(self, path: Path) -> bool:
         """Whether *path* is an Agent Skill declared by a root MCP snapshot."""
-        self.mcp_snapshot_skills()
+        self._load_mcp_snapshot()
         resolved = safe_resolve(path)
         return resolved is not None and resolved in self._mcp_snapshot_skill_resolved
 

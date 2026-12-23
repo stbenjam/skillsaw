@@ -49,8 +49,8 @@ job holds unrelated credentials, unset them or run under a minimal environment
 
 When you lint a live server or a pulled snapshot at its root, security
 rules ignore inline `skillsaw-disable` comments in the served files.
-The server cannot use a comment to hide a security finding. Your rule
-configuration still applies.
+This includes resources listed in the snapshot even if the pull failed
+before it saved `SKILL.md`. Your rule configuration still applies.
 
 ## Problems with a server
 
