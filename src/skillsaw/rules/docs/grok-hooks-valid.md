@@ -172,7 +172,7 @@ braced hexadecimal escapes only for syntax checking. For example,
 `Bash|(?i)Write`, `(?-u:\w+)`, `(?U).*`, `\x{42}ash`, `\u{42}ash` and
 `\U{42}ash` are accepted.
 Unclosed groups/classes are still reported in the checked subset. Patterns
-with look-around or a backreference are left unresolved because Grok compiles
+with look-around or a numbered backreference are left unresolved because Grok compiles
 them with a different engine, and extended-mode (`x`) patterns because
 comments change tokenization. No finding is a complete
 Rust regex validation guarantee.

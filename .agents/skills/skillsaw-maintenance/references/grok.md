@@ -111,7 +111,7 @@ is why `grok-hooks-valid` exists. Re-run that matrix before changing a rule here
   1.0.77 dropped their groups. `\k<n>`, `(?P=n)`, `\Z`, atomic, conditional and
   comment groups are still refused unless look-around appears first, which hands the
   fallback the whole pattern. skillsaw gives no verdict on a pattern with look-around
-  or a backreference (`backtracking_fallback`). `""` and `"*"` are catch-alls, not patterns.
+  or a numbered backreference (`backtracking_fallback`). `""` and `"*"` are catch-alls, not patterns.
   On `Stop` and `UserPromptSubmit` the matcher is kept in the configuration and never
   compiled, so even an uncompilable one there costs nothing.
 - **Reserved `env` keys**, stripped at load with the runner's value winning:

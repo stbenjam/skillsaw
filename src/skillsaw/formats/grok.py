@@ -315,11 +315,15 @@ def hook_url_problem(url: str) -> Optional[str]:
     verdict here, and neither does a spelling only a URL parser can settle.
     """
     scheme, separator, rest = url.strip().partition("://")
-    authority = re.split(r"[/?#\\]", rest, maxsplit=1)[0]
-    if "$" in scheme or "$" in authority:
+    # Without "://" the whole URL is in *scheme*, so cut either at its path.
+    authority = re.split(r"[/?#\\]", rest if separator else scheme, maxsplit=1)[0]
+    if "$" in authority or separator and "$" in scheme:
         return None
     if not separator:
-        return None if ":" in scheme else "must be an absolute URL"
+        # ``https:/host`` and ``https:host`` still load; ``host:8080`` does not.
+        if scheme.lower().startswith(("http:", "https:")):
+            return None
+        return "must be an absolute URL"
     if scheme.lower() not in ("http", "https"):
         return "must use https://, or http:// to a loopback host"
     try:

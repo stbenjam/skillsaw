@@ -123,6 +123,7 @@ _RUST_UNSUPPORTED_CANDIDATE = re.compile(r"\(\?(?:<[=!]|[=!]|P=|[(#>])|\\(?:[1-9
 #: hosts' "does not compile: ".
 _NO_LOOK_AROUND = "Rust's regex has no look-around"
 _NO_BACKREFERENCES = "Rust's regex has no backreferences"
+_NUMBERED_BACKREFERENCE = re.compile(r"\\[1-9]")
 #: Rust's end-of-text anchor is ``\z`` alone; Python's ``\Z`` spelling is an
 #: unrecognized escape there (verified: Grok 1.0.13 drops the hook).
 _NO_UPPER_Z = "Rust's regex has no \\Z anchor (write \\z)"
@@ -313,8 +314,8 @@ def rust_matcher_error(matcher: str, *, backtracking_fallback: bool = False) -> 
     when this returns a string, and nothing else in the file.
 
     ``backtracking_fallback`` is for a host that hands a pattern ``regex``
-    refuses over look-around or a backreference to a backtracking engine, as
-    Grok Build does. That engine's dialect is not modelled, so such a
+    refuses over look-around or a numbered backreference to a backtracking
+    engine, as Grok Build does. That engine's dialect is not modelled, so such a
     pattern gets no verdict.
 
     Two verdicts, because the dialects diverge in both directions. Python
@@ -331,7 +332,11 @@ def rust_matcher_error(matcher: str, *, backtracking_fallback: bool = False) -> 
         return None
     unsupported = _rust_unsupported(matcher)
     if unsupported is not None:
-        if backtracking_fallback and unsupported in (_NO_LOOK_AROUND, _NO_BACKREFERENCES):
+        if backtracking_fallback and (
+            unsupported == _NO_LOOK_AROUND
+            or unsupported == _NO_BACKREFERENCES
+            and _NUMBERED_BACKREFERENCE.search(matcher)
+        ):
             return None
         return unsupported
     try:
