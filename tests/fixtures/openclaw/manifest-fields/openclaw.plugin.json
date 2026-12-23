@@ -1,0 +1,9 @@
+{
+  "id": "OpenClaw",
+  "name": "Field Notes",
+  "description": "Keep per-agent field notes and learned skills.",
+  "configSchema": {"type": "object", "properties": {"notebook": {"type": "string"}}},
+  "memoryBackends": "sqlite",
+  "generationOverlap": null,
+  "agentSkillsDir": "state/learned-skills"
+}

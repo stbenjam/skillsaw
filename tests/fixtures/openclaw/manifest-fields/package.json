@@ -1,0 +1,6 @@
+{
+  "name": "@field-notes/openclaw-plugin",
+  "version": "1.2.0",
+  "type": "module",
+  "openclaw": {"extensions": ["./src/index.ts"]}
+}

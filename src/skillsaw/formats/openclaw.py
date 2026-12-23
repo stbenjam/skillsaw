@@ -22,6 +22,29 @@ MAX_MANIFEST_BYTES = 256 * 1024
 # DEFAULT_PLUGIN_METADATA_MAX_BYTES in plugin-cache-files.ts; packages use it.
 MAX_PACKAGE_BYTES = 16 * 1024 * 1024
 _JSONC_TOKEN = re.compile(r"//|\S")
+# CORE_RESERVED_PLUGIN_IDS in v2026.12.18's manifest.ts, compared case-insensitively.
+RESERVED_PLUGIN_IDS = frozenset({"node-mcp", "openclaw"})
+_AGENT_SKILLS_DIR = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
+def manifest_field_errors(data: dict) -> list[str]:
+    """Optional fields whose wrong value makes v2026.12.18 reject the manifest.
+
+    An absent key is unset; a null one is a value of the wrong type.
+    """
+    errors = [
+        f"'{field}' must be a boolean"
+        for field in ("memoryBackends", "generationOverlap")
+        if field in data and not isinstance(data[field], bool)
+    ]
+    if "agentSkillsDir" in data:
+        value = data["agentSkillsDir"]
+        if not isinstance(value, str) or _AGENT_SKILLS_DIR.fullmatch(value.strip()) is None:
+            errors.append(
+                "'agentSkillsDir' must be one folder name of letters, digits, '.', '_' and "
+                "'-', starting with a letter or digit"
+            )
+    return errors
 
 
 def _needs_json5_comma_check(content: str) -> bool:

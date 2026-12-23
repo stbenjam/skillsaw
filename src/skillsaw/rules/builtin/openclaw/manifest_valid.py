@@ -1,7 +1,7 @@
 """Validate the native OpenClaw manifest's stable loading contract."""
 
 from skillsaw.context import RepositoryContext
-from skillsaw.formats.openclaw import read_manifest
+from skillsaw.formats.openclaw import RESERVED_PLUGIN_IDS, manifest_field_errors, read_manifest
 from skillsaw.formats.openclaw_themes import theme_manifest_error
 from skillsaw.lint_target import OpenClawPluginConfigNode
 from skillsaw.paths import contained_resolve, safe_resolve
@@ -51,10 +51,11 @@ class OpenClawManifestValidRule(Rule):
                 violations.append(
                     self.violation("Declare a non-empty string 'id'", file_path=node.path)
                 )
-            elif identifier.strip().lower() == "node-mcp":
+            elif identifier.strip().lower() in RESERVED_PLUGIN_IDS:
                 violations.append(
                     self.violation(
-                        "Plugin id 'node-mcp' is reserved by OpenClaw core", file_path=node.path
+                        f"Plugin id '{identifier.strip().lower()}' is reserved by OpenClaw core",
+                        file_path=node.path,
                     )
                 )
             if not isinstance(data.get("configSchema"), dict):
@@ -63,6 +64,9 @@ class OpenClawManifestValidRule(Rule):
                         "Declare an object 'configSchema' ({} is valid)", file_path=node.path
                     )
                 )
+            violations.extend(
+                self.violation(error, file_path=node.path) for error in manifest_field_errors(data)
+            )
             theme_error = theme_manifest_error(data, node.path)
             if theme_error:
                 violations.append(self.violation(theme_error, file_path=node.path))
