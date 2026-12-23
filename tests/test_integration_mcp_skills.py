@@ -1984,3 +1984,92 @@ class TestSecurityAndDiscovery:
                     "servers": [{"label": "s", "files": ["a/SKILL.md"]}],
                 },
             )
+
+
+class TestHttpEncodingAndChunkedSizeCaps:
+    def test_client_requests_identity_and_refuses_gzip_response(self, tmp_path):
+        import gzip
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        seen_accept: list[str] = []
+        bomb = gzip.compress(b'{"jsonrpc":"2.0","id":1,"result":' + b'"' + b"A" * 200_000 + b'"}')
+
+        class GzipHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                seen_accept.append(self.headers.get("Accept-Encoding", ""))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Length", str(len(bomb)))
+                self.end_headers()
+                self.wfile.write(bomb)
+
+            def log_message(self, format, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), GzipHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            out = tmp_path / "snap"
+            res = run_cli(
+                [
+                    "pull",
+                    "--mcp-server",
+                    url,
+                    "--mcp-header",
+                    "Accept-Encoding: gzip",
+                    "--mcp-max-bytes",
+                    "50000",
+                    "-o",
+                    out,
+                ]
+            )
+            assert res.returncode == 1
+            assert seen_accept and all(val == "identity" for val in seen_accept)
+            assert "compressed HTTP response" in res.stderr
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_chunked_response_enforces_max_message_bytes(self, tmp_path, monkeypatch):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        monkeypatch.setattr(mcp_client, "MAX_MESSAGE_BYTES", 4096)
+
+        class ChunkedHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                payload = b'{"jsonrpc":"2.0","id":1,"result":{"pad":"' + b"x" * 16384 + b'"}}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                for idx in range(0, len(payload), 1024):
+                    chunk = payload[idx : idx + 1024]
+                    self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
+                self.wfile.write(b"0\r\n\r\n")
+
+            def log_message(self, format, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), ChunkedHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            out = tmp_path / "snap"
+            res = run_cli(["pull", "--mcp-server", url, "-o", out])
+            assert res.returncode == 1
+            assert "4096 bytes" in res.stderr
+        finally:
+            httpd.shutdown()
+            httpd.server_close()

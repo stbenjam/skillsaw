@@ -279,10 +279,17 @@ def _build_http_client(
     class _CountedStream(byte_stream_base):
         def __init__(self, inner: Any):
             self._inner = inner
+            self._received = 0
 
         async def __aiter__(self):
             try:
                 async for chunk in self._inner:
+                    self._received += len(chunk)
+                    if self._received > MAX_MESSAGE_BYTES:
+                        raise McpSizeError(
+                            f"the response to {current_method[0]} exceeded "
+                            f"{MAX_MESSAGE_BYTES} bytes"
+                        )
                     budget.charge(len(chunk))
                     yield chunk
             except McpError:
@@ -347,6 +354,18 @@ def _build_http_client(
                         )
                     )
 
+                raw_encoding = (response.headers.get("content-encoding") or "").strip().lower()
+                if raw_encoding and any(
+                    token.strip() not in ("", "identity") for token in raw_encoding.split(",")
+                ):
+                    await response.aclose()
+                    raise budget.fail(
+                        McpError(
+                            f"compressed HTTP response ({safe_display(raw_encoding)}) refused; "
+                            "server ignored Accept-Encoding: identity"
+                        )
+                    )
+
                 raw_len = response.headers.get("content-length")
                 declared: Optional[int] = None
                 if raw_len and raw_len.strip().isascii() and raw_len.strip().isdigit():
@@ -387,9 +406,11 @@ def _build_http_client(
 
     parts = urlsplit(url)
     direct = parts.scheme == "http" and is_loopback_host(parts.hostname or "")
+    request_headers = {k: v for k, v in headers.items() if k.lower() != "accept-encoding"}
+    request_headers["Accept-Encoding"] = "identity"
     try:
         client = httpx2.AsyncClient(
-            headers=dict(headers),
+            headers=request_headers,
             timeout=httpx2.Timeout(timeout),
             max_redirects=0,
             trust_env=not direct,
