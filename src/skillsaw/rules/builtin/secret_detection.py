@@ -54,7 +54,7 @@ def url_has_userinfo(url: str) -> bool:
         # Already in authority form — the first parse was authoritative.
         return False
     # The lstrip lives outside the f-string: a backslash in an expression
-    # is a SyntaxError on the 3.9–3.11 interpreters this package supports.
+    # is a SyntaxError on Python 3.11, which this package supports.
     stripped = rest.lstrip("/\\")
     return carries(f"{match.group(0)}//{stripped}".replace("\\", "/"))
 

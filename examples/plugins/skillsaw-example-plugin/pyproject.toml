@@ -7,7 +7,7 @@ name = "skillsaw-example-plugin"
 version = "0.1.0"
 description = "Example skillsaw plugin: flags TODO/FIXME comments in instruction files"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 dependencies = [
     "skillsaw>=0.23.0",
 ]

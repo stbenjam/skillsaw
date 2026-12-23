@@ -157,7 +157,7 @@ repository with the existing skillsaw GitHub Action.
 
 ## Build from source
 
-From the repository root, with Node.js 22+, Python 3.10+ and Make installed:
+From the repository root, with Node.js 22+, Python 3.11+ and Make installed:
 
 ```sh
 make venv

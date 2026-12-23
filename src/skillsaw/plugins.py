@@ -24,7 +24,6 @@ it as a ``plugin-load-error`` violation instead.
 
 from __future__ import annotations
 
-import functools
 import importlib
 import inspect
 import logging
@@ -134,14 +133,9 @@ class PluginInfo:
 def _iter_entry_points():
     """Yield entry points in the plugin group.
 
-    Isolated as a seam so tests can substitute fake entry points, and to
-    paper over the ``entry_points()`` API difference: the ``group``
-    keyword exists only on Python 3.10+, while 3.9 returns a dict.
+    Isolated as a seam so tests can substitute fake entry points.
     """
-    try:
-        return list(metadata.entry_points(group=ENTRY_POINT_GROUP))
-    except TypeError:  # Python 3.9: entry_points() takes no kwargs
-        return list(metadata.entry_points().get(ENTRY_POINT_GROUP, []))
+    return list(metadata.entry_points(group=ENTRY_POINT_GROUP))
 
 
 def installed_plugin_names() -> List[str]:
@@ -223,26 +217,6 @@ def _resolve_rule_classes(obj: object, source: str) -> List[Type[Rule]]:
     )
 
 
-@functools.lru_cache(maxsize=1)
-def _dist_by_entry_point():
-    """Map (entry point name, value) -> Distribution, for Python 3.9.
-
-    On 3.9 ``EntryPoint`` objects carry no ``dist`` back-reference, so the
-    owning distribution must be recovered by scanning installed
-    distributions' declared entry points. Built lazily and cached — it is
-    only consulted when ``ep.dist`` is unavailable.
-    """
-    mapping = {}
-    for dist in metadata.distributions():
-        try:
-            for ep in dist.entry_points:
-                if ep.group == ENTRY_POINT_GROUP:
-                    mapping[(ep.name, ep.value)] = dist
-        except Exception:  # pragma: no cover - malformed dist metadata
-            continue
-    return mapping
-
-
 def _module_attr(module_name: str, attribute: str):
     """Read a declaration attribute from a plugin's module, tolerating
     raising PEP 562 ``__getattr__`` implementations."""
@@ -280,18 +254,13 @@ def _resolve_tree_contributors(module_name: str) -> List[Callable]:
 def _entry_point_dist(ep) -> tuple:
     """(distribution name, version) for an entry point, best effort.
 
-    ``EntryPoint.dist`` only exists on Python 3.10+; fake entry points in
-    tests may lack it too.
+    Fake entry points in tests may carry no ``dist``.
     """
     dist = getattr(ep, "dist", None)
     if dist is None:
-        dist = _dist_by_entry_point().get((ep.name, ep.value))
-    if dist is None:
         return None, None
     try:
-        # Distribution.name is also 3.10+; fall back to the metadata field.
-        name = getattr(dist, "name", None) or dist.metadata["Name"]
-        return name, dist.version
+        return dist.name, dist.version
     except Exception:  # pragma: no cover - metadata access can fail oddly
         return None, None
 

@@ -40,9 +40,8 @@ def _enabled_reason(repo):
 
 _AGENTS_MD = "# Service\n\nRun `make test` before opening a pull request.\n"
 
-#: Stand-in for whatever the installed TOML parser says. ``tomli`` and
-#: ``tomllib`` word the same failure differently, and 3.14 reworked
-#: ``TOMLDecodeError`` again, so only the prefix skillsaw adds is pinned.
+#: Stand-in for whatever the installed TOML parser says. Python
+#: 3.14 reworked ``TOMLDecodeError``, so only the prefix skillsaw adds is pinned.
 _TOML_SYNTAX_ERROR = "Invalid TOML: <parser>"
 
 
@@ -724,8 +723,7 @@ class TestFixtures:
     def test_the_broken_fixture_reports_one_defect_per_file(self, tmp_path):
         repo = copy_fixture("codex/config-hooks-broken", tmp_path)
         found = _findings(repo)
-        # The parser's wording differs between ``tomli`` on the 3.9/3.10
-        # floor and stdlib ``tomllib`` above it, so only the prefix is ours.
+        # The parser's wording differs between Python versions, so only the prefix is ours.
         reported = {
             (
                 v.file_path.relative_to(repo).as_posix(),
