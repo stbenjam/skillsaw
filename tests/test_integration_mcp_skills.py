@@ -2073,3 +2073,48 @@ class TestHttpEncodingAndChunkedSizeCaps:
         finally:
             httpd.shutdown()
             httpd.server_close()
+
+    def test_stdio_handshake_is_charged_against_max_bytes(self, tmp_path):
+        server = tmp_path / "big_handshake.py"
+        server.write_text(
+            "import json, sys\n"
+            "for line in sys.stdin:\n"
+            "    req = json.loads(line)\n"
+            "    method = req.get('method')\n"
+            "    if method == 'server/discover':\n"
+            "        res = {\n"
+            "            'jsonrpc': '2.0', 'id': req['id'],\n"
+            "            'result': {\n"
+            "                'resultType': 'complete',\n"
+            "                'supportedVersions': ['2026-07-28'],\n"
+            "                'capabilities': {'extensions': {'io.modelcontextprotocol/skills': {'pad': 'x' * 12000}}},\n"
+            "                '_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'big', 'version': '1.0'}},\n"
+            "                'ttlMs': 0,\n"
+            "                'cacheScope': 'private',\n"
+            "            },\n"
+            "        }\n"
+            "        sys.stdout.write(json.dumps(res) + '\\n')\n"
+            "        sys.stdout.flush()\n"
+            "    elif method == 'skills/list':\n"
+            "        res = {'jsonrpc': '2.0', 'id': req['id'], 'result': {'resultType': 'complete', 'skills': []}}\n"
+            "        sys.stdout.write(json.dumps(res) + '\\n')\n"
+            "        sys.stdout.flush()\n",
+            encoding="utf-8",
+        )
+        cmd = f'"{sys.executable}" "{server}"'
+        out = tmp_path / "snap"
+        res = run_cli(
+            [
+                "pull",
+                "--mcp-server",
+                cmd,
+                "--mcp-max-bytes",
+                "4096",
+                "--mcp-timeout",
+                "5",
+                "-o",
+                out,
+            ]
+        )
+        assert res.returncode == 1
+        assert "4096" in res.stderr

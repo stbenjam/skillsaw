@@ -519,6 +519,23 @@ def _server_info_from_session(session: Any) -> ServerInfo:
     )
 
 
+def _stdio_handshake_bytes(session: Any, info: ServerInfo) -> int:
+    """Serialized size of the stdio discovery/initialize response for budgeting."""
+    for attr in ("discover_result", "initialize_result"):
+        obj = getattr(session, attr, None)
+        if obj is not None and hasattr(obj, "model_dump"):
+            dumped = obj.model_dump(by_alias=True, exclude_none=True)
+            return len(
+                json.dumps(dumped, ensure_ascii=False, default=str).encode("utf-8", "replace")
+            )
+    summary = {
+        "protocolVersion": info.protocol_version,
+        "capabilities": info.capabilities,
+        "serverInfo": info.server_info,
+    }
+    return len(json.dumps(summary, ensure_ascii=False).encode("utf-8", "replace"))
+
+
 class McpSession:
     """Connected MCP session exposing SEP-2640 skill listing and reads."""
 
@@ -754,6 +771,8 @@ async def open_mcp_session(
         if budget.fatal_error is not None:
             raise budget.fatal_error
         info = _server_info_from_session(sdk_session)
+        if kind == "stdio":
+            budget.charge(_stdio_handshake_bytes(sdk_session, info))
         session = McpSession(
             sdk=sdk,
             session=sdk_session,
