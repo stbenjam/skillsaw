@@ -605,6 +605,7 @@ rules:
     enabled: auto
     severity: error
     # registry-types: []
+    # allow-private-remotes: false
 
   # MCP Registry server versions should use strict Semantic Versioning 2.0.0
   mcp-registry-version-semver:

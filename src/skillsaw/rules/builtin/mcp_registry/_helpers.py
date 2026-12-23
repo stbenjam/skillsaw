@@ -37,6 +37,7 @@ _NUGET_RANGE = re.compile(r"\A\s*[\[(].*[\])]\s*\Z")
 _URL_TEMPLATE_VARIABLE = re.compile(r"\{([^{}\s]+)\}")
 _URI = re.compile(r"\A[A-Za-z][A-Za-z0-9+.-]*:" r"[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]*\Z")
 _INVALID_PERCENT_ESCAPE = re.compile(r"%(?![0-9A-Fa-f]{2})")
+_PRIVATE_DOMAIN_SUFFIXES = (".internal", ".local", ".home.arpa")
 _CLEAN_SUBFOLDER = re.compile(r"\A[A-Za-z0-9._/-]+\Z")
 # A whole-value placeholder a release pipeline substitutes before publishing:
 # every spelling real repositories commit — `${VERSION}`, `$version`,
@@ -232,20 +233,45 @@ def _traditional_ipv4_address(hostname: str) -> Optional[ipaddress.IPv4Address]:
     return ipaddress.IPv4Address(address)
 
 
-def is_loopback_hostname(hostname: str) -> bool:
-    """Recognize localhost names and loopback IP literals without DNS."""
+def _normalized_hostname(hostname: str) -> str:
     try:
         normalized = unquote(hostname, errors="strict").encode("idna").decode("ascii")
     except UnicodeError:
         normalized = hostname
-    normalized = normalized.rstrip(".").lower()
+    return normalized.rstrip(".").lower()
+
+
+def _host_address(normalized: str) -> Optional[ipaddress.IPv4Address | ipaddress.IPv6Address]:
+    try:
+        return ipaddress.ip_address(normalized)
+    except ValueError:
+        return _traditional_ipv4_address(normalized)
+
+
+def is_loopback_hostname(hostname: str) -> bool:
+    """Recognize localhost names and loopback IP literals without DNS."""
+    normalized = _normalized_hostname(hostname)
     if normalized == "localhost" or normalized.endswith(".localhost"):
         return True
-    try:
-        return ipaddress.ip_address(normalized).is_loopback
-    except ValueError:
-        traditional = _traditional_ipv4_address(normalized)
-        return traditional is not None and traditional.is_loopback
+    address = _host_address(normalized)
+    return address is not None and address.is_loopback
+
+
+def is_private_hostname(hostname: str) -> bool:
+    """Recognize private-use names and non-public IP literals without DNS.
+
+    The common cases of ``isDisallowedRemoteHost`` in the Registry's
+    ``internal/validators/remote_url.go`` (v1.8.41). Its wildcard-DNS services
+    and cloud-specific ranges are left to the publisher.
+    """
+    normalized = _normalized_hostname(hostname)
+    if normalized.endswith(_PRIVATE_DOMAIN_SUFFIXES):
+        return True
+    address = _host_address(normalized)
+    if address is None:
+        return False
+    address = getattr(address, "ipv4_mapped", None) or address
+    return not address.is_global or address.is_multicast
 
 
 def is_clean_repository_subfolder(value: str) -> bool:

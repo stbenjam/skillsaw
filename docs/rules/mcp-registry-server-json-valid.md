@@ -39,6 +39,10 @@ publishing constraints. Skillsaw supports every released server schema from
   also omits MCPB `version`; `2025-10-17` and later make it optional.
 - Publisher `status` and official Registry metadata are rejected after the
   releases that defined them because the Registry now manages those fields.
+- At least one package, remote, or `websiteUrl` is present. The Registry
+  refuses a server with no way to install or reach it.
+- Remote hosts are public: not a private, link-local, shared, or reserved IP
+  address, and not a `.internal`, `.local`, or `.home.arpa` name.
 - Package transports are `stdio`, `streamable-http`, or `sse`. A `stdio`
   transport has no URL. Package URL placeholders name an environment variable
   or argument declared by that package. Remote URLs use HTTPS with a
@@ -78,6 +82,15 @@ rules:
   mcp-registry-server-json-valid:
     registry-types:
       - company-internal
+```
+
+A self-hosted registry can also accept remotes on an internal network, as the
+Registry's own `MCP_REGISTRY_ALLOW_PRIVATE_REMOTE_URLS` setting does:
+
+```yaml
+rules:
+  mcp-registry-server-json-valid:
+    allow-private-remotes: true
 ```
 
 Transport values remain fixed because they select protocol-defined execution
@@ -129,6 +142,7 @@ rules:
 | Parameter | Description | Default |
 |-----------|-------------|---------|
 | `registry-types` | Additional package registryType values accepted alongside the vocabulary fixed by the document's schema version | `[]` |
+| `allow-private-remotes` | Accept remotes on private hosts, for a self-hosted registry that allows them | `false` |
 
 
 *Run `skillsaw explain mcp-registry-server-json-valid` to see this documentation and the rule's effective configuration in your terminal.*

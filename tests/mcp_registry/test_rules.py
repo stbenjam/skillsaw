@@ -16,6 +16,7 @@ from skillsaw.formats.mcp_registry import (
 from skillsaw.rule import Severity
 from skillsaw.rules.builtin.mcp_registry._helpers import (
     is_loopback_hostname,
+    is_private_hostname,
     is_release_source_placeholder,
     schema_error_summary,
 )
@@ -1048,16 +1049,59 @@ class TestMcpRegistrySchemaRule:
     def test_non_loopback_or_malformed_numeric_hosts_are_not_misclassified(self, hostname):
         assert not is_loopback_hostname(hostname)
 
-    def test_private_package_and_remote_urls_remain_allowed(self, tmp_path):
+    def test_local_package_urls_remain_allowed(self, tmp_path):
         repo = copy_fixture("mcp-registry/clean", tmp_path)
         path, data = _load_server(repo)
         data["packages"][0]["transport"] = {
             "type": "streamable-http",
             "url": "http://localhost:3000/mcp",
         }
-        data["remotes"][0]["url"] = "https://10.0.0.1/mcp"
         _write_server(path, data)
 
+        assert lint_rules(repo, VALID_RULE) == []
+
+    @pytest.mark.parametrize(
+        "host",
+        [
+            "10.0.0.1",
+            "192.168.1.20:8443",
+            "169.254.169.254",
+            "100.64.0.1",
+            "[fd00::1]",
+            "[::ffff:10.0.0.1]",
+            "mcp.corp.internal",
+            "printer.local",
+        ],
+    )
+    def test_remote_hosts_must_be_public_unless_allowed(self, tmp_path, host):
+        """Refused by the public Registry; its self-hosted opt-out is mirrored."""
+        repo = copy_fixture("mcp-registry/clean", tmp_path)
+        path, data = _load_server(repo)
+        data["remotes"][0]["url"] = f"https://{host}/mcp"
+        _write_server(path, data)
+
+        (finding,) = lint_rules(repo, VALID_RULE)
+        assert finding.severity is Severity.ERROR
+        assert "remotes[0].url must name a public host" in finding.message
+        options = {VALID_RULE: {"allow-private-remotes": True}}
+        assert lint_rules(repo, VALID_RULE, rule_config=options) == []
+
+    @pytest.mark.parametrize(
+        "host", ["8.8.8.8", "mcp.example.com", "internal.example.com", "{tenant}.example.com"]
+    )
+    def test_public_hostnames_are_not_private(self, host):
+        assert not is_private_hostname(host)
+
+    @pytest.mark.parametrize(
+        ("version", "website"), [("2025-07-09", "website_url"), ("2025-12-11", "websiteUrl")]
+    )
+    def test_a_website_makes_a_server_reachable(self, tmp_path, version, website):
+        repo = copy_fixture(f"mcp-registry/schema-versions/{version}", tmp_path)
+        path, data = _load_server(repo)
+        data.pop("remotes", None)
+        data.pop("packages", None)
+        data[website] = "https://example.com/setup"
+        _write_server(path, data)
         assert lint_rules(repo, VALID_RULE) == []
 
     @pytest.mark.parametrize(

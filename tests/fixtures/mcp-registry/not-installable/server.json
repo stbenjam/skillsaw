@@ -1,0 +1,11 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.example/field-weather",
+  "description": "Field weather station readings.",
+  "version": "1.4.0",
+  "repository": {
+    "url": "https://github.com/example/field-weather",
+    "source": "github"
+  },
+  "packages": []
+}

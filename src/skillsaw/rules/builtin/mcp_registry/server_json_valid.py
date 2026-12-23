@@ -29,6 +29,7 @@ from ._helpers import (
     is_clean_repository_subfolder,
     is_loopback_hostname,
     is_package_version_range,
+    is_private_hostname,
     is_release_source_placeholder,
     is_uri,
     is_version_range,
@@ -39,6 +40,10 @@ from ._helpers import (
 _DNS_LABEL = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?\Z")
 _SERVER_NAME = re.compile(r"\A[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?\Z")
 _SEMANTIC_SAMPLE_LIMIT = 4
+# ValidateSubmission in the Registry (v1.8.41) requires one of these on every
+# publish, whatever schema the document declares. 2025-07-09 spells the last
+# one in snake_case.
+_INSTALL_FIELDS = ("packages", "remotes", "websiteUrl", "website_url")
 _VERSIONED_PACKAGE_REGISTRIES = frozenset({"npm", "pypi", "cargo", "nuget"})
 _COMPATIBLE_REGISTRY_BASE_URLS: Mapping[str, frozenset[str]] = MappingProxyType(
     {
@@ -511,6 +516,12 @@ def _semantic_specs(
             "must be a structurally valid HTTPS URL template using a non-loopback host",
         ),
         _SemanticSpec(
+            "remote-private-host",
+            "remotes",
+            ".url",
+            "must name a public host; a self-hosted registry can set allow-private-remotes",
+        ),
+        _SemanticSpec(
             "remote-url-variable",
             "remotes",
             ".url",
@@ -632,6 +643,8 @@ def _collect_remote_semantics(
     remotes: object,
     semantic_policy: _SemanticPolicy,
     findings: _IndexedSemanticFindings,
+    *,
+    allow_private: bool,
 ) -> None:
     """Collect remote defects in one linear pass."""
     if not isinstance(remotes, list):
@@ -659,6 +672,12 @@ def _collect_remote_semantics(
             )
         ):
             findings.record("remote-url", index)
+        elif (
+            not allow_private
+            and analyzed_remote_url is not None
+            and is_private_hostname(analyzed_remote_url.hostname)
+        ):
+            findings.record("remote-private-host", index)
         if (
             semantic_policy.http_url_templates
             and analyzed_remote_url is not None
@@ -694,6 +713,13 @@ class McpRegistryServerJsonValidRule(Rule):
             "description": (
                 "Additional package registryType values accepted alongside "
                 "the vocabulary fixed by the document's schema version"
+            ),
+        },
+        "allow-private-remotes": {
+            "type": "bool",
+            "default": False,
+            "description": (
+                "Accept remotes on private hosts, for a self-hosted registry " "that allows them"
             ),
         },
     }
@@ -852,8 +878,23 @@ class McpRegistryServerJsonValidRule(Rule):
             allowed_registry_types,
             indexed_findings,
         )
-        _collect_remote_semantics(data.get("remotes"), semantic_policy, indexed_findings)
+        _collect_remote_semantics(
+            data.get("remotes"),
+            semantic_policy,
+            indexed_findings,
+            allow_private=bool(self.setting("allow-private-remotes")),
+        )
         _collect_icon_semantics(data.get("icons"), semantic_policy, indexed_findings)
+
+        if not any(data.get(key) for key in _INSTALL_FIELDS):
+            violations.append(
+                self.violation(
+                    "server.json must provide a package, a remote, or a website URL; "
+                    "the Registry refuses a server with no way to install or reach it",
+                    file_path=block.path,
+                    fingerprint_discriminator="semantic:missing-install-option",
+                )
+            )
 
         repository = data.get("repository")
         if not _repository_url_is_official_shape(repository):
