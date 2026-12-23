@@ -809,20 +809,24 @@ class TestPull:
         assert "hold a character the system refuses" in error["message"]
 
     def test_a_pull_cut_short_can_be_replaced(self, tmp_path, monkeypatch):
-        out = tmp_path / "snapshot"
-        pull_module.prepare_output(out)
-        target = pull_module.ServerTarget(label="docs", kind="http", url="http://x/")
+        write = pull_module._write_exclusive
 
-        def interrupted(self, timeout):
-            self.server_dir.mkdir(parents=True)
-            (self.server_dir / "SKILL.md").write_text("# Docs\n")
-            self.record["files"].append("SKILL.md")
+        def interrupt_after_write(path, data, root):
+            write(path, data, root)
             raise KeyboardInterrupt
 
-        monkeypatch.setattr(pull_module._ServerPull, "run", interrupted)
-        with pytest.raises(KeyboardInterrupt):
-            pull_module.pull([target], out)
-        # The record names the files stored before the interrupt.
+        monkeypatch.setattr(pull_module, "_write_exclusive", interrupt_after_write)
+        _, httpd, url = http_server(fake.Options())
+        try:
+            result, out = pull(tmp_path, url)
+        finally:
+            httpd.shutdown()
+
+        assert result.returncode == 130
+        assert "Traceback" not in result.stderr
+        [stored] = pulled(out)["files"]
+        assert (out / "fake" / stored).is_file()
+        # The record names the file even if interrupted before the write returns.
         pull_module.prepare_output(out)
         assert list(out.iterdir()) == []
 
