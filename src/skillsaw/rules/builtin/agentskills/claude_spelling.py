@@ -31,10 +31,21 @@ def _intended_field(key: Any) -> Optional[str]:
     return _BY_LETTERS.get(key.replace("-", "").replace("_", "").lower())
 
 
+def _restates_default(field: str, value: Any) -> bool:
+    """Whether *value* is what Claude Code assumes anyway, so nothing is lost."""
+    default = _FIELDS[field]
+    if default is None:
+        return False
+    # Claude Code also accepts 1/0 and the usual words for a boolean.
+    spellings = {"true", "1", "yes", "on"} if default else {"false", "0", "no", "off"}
+    return str(value).strip().lower() in spellings
+
+
 class ClaudeFrontmatterSpellingRule(Rule):
     """Find skill and command fields Claude Code ignores because of their spelling"""
 
     since = "0.23.0"
+    provenance_scope = "claude"
     repo_types = frozenset(
         {RepositoryType.DOT_CLAUDE, RepositoryType.SINGLE_PLUGIN, RepositoryType.MARKETPLACE}
     )
@@ -52,29 +63,36 @@ class ClaudeFrontmatterSpellingRule(Rule):
 
     def check(self, context: RepositoryContext) -> List[RuleViolation]:
         violations: List[RuleViolation] = []
-        for block in context.lint_tree.find(CommandBlock):
-            violations.extend(self._check_block(context, block, block.provenance_dir()))
+        for block in self.scoped_find(context, CommandBlock):
+            violations.extend(self._check_block(block))
         for node in context.lint_tree.find(SkillNode):
-            # Other hosts read their own spellings, so only a skill in the
-            # ``skills/`` directory of something Claude Code owns counts.
-            if node.path.parent.name != "skills":
-                continue
-            for block in node.find(SkillBlock):
-                violations.extend(self._check_block(context, block, node.path.parent.parent))
+            if self._is_claude_skill(context, node.path):
+                for block in node.find(SkillBlock):
+                    violations.extend(self._check_block(block))
         return violations
 
-    def _check_block(
-        self, context: RepositoryContext, block: Any, owner: Optional[Path]
-    ) -> List[RuleViolation]:
+    @staticmethod
+    def _is_claude_skill(context: RepositoryContext, skill: Path) -> bool:
+        """Whether *skill* is in the ``skills/`` directory of something Claude owns.
+
+        Stricter than ``provenance_scope``, which keeps unclaimed content:
+        an unclaimed skill may belong to a host that reads another spelling.
+        """
+        owner = skill.parent.parent
+        return skill.parent.name == "skills" and (
+            owner.name == ".claude" or context.provenance(owner).claude
+        )
+
+    def _check_block(self, block: Any) -> List[RuleViolation]:
         frontmatter = {entry.name: entry.value for entry in block.find(FrontmatterField)}
         ignored = [
             (key, field)
             for key, value in frontmatter.items()
-            if (field := _intended_field(key)) is not None and field not in frontmatter
-            # Restating the default changes nothing, however it is spelled.
-            and (_FIELDS[field] is None or value is not _FIELDS[field])
+            if (field := _intended_field(key)) is not None
+            and field not in frontmatter
+            and not _restates_default(field, value)
         ]
-        if not ignored or owner is None or not context.provenance(owner).claude:
+        if not ignored:
             return []
         fixes = ", ".join(f"'{key}' (use '{field}')" for key, field in ignored)
         return [

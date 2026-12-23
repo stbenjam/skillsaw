@@ -52,6 +52,9 @@ def test_plugin_skills_need_a_claude_owner(tmp_path):
     [
         ("disable_model_invocation: true", True),
         ("disable_model_invocation: false", False),
+        ("disable_model_invocation: 0", False),
+        ("user_invocable: 1", False),
+        ("user_invocable: 0", True),
         ("userInvocable: false", True),
         ("disallowedTools: Bash", True),
         ("when_to_use: Before a release", False),
@@ -66,3 +69,18 @@ def test_field_spellings(tmp_path, line, reported):
         encoding="utf-8",
     )
     assert bool(findings(lint(tmp_path))) is reported
+
+
+def test_claude_directory_counts_wherever_the_lint_starts(tmp_path):
+    repo = Path(shutil.copytree(FIXTURE, tmp_path / "repo"))
+    assert set(findings(lint(repo / ".claude"))) == {
+        "commands/hotfix.md",
+        "skills/release/SKILL.md",
+    }
+
+
+def test_unclaimed_plugin_commands_keep_the_check(tmp_path):
+    command = tmp_path / "plugins" / "hotfix-tools" / "commands" / "hotfix.md"
+    command.parent.mkdir(parents=True)
+    shutil.copy(FIXTURE / ".claude" / "commands" / "hotfix.md", command)
+    assert set(findings(lint(tmp_path))) == {"plugins/hotfix-tools/commands/hotfix.md"}
