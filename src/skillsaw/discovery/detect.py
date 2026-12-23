@@ -17,6 +17,7 @@ from skillsaw.discovery.antigravity import (
     customization_root_declares_a_file,
     customization_root_is_marked,
 )
+from skillsaw.discovery.copilot import hook_files as copilot_hook_files
 from skillsaw.discovery.generators import GENERATOR_DIR_NAMES
 from skillsaw.discovery.codex_instructions import probe_file
 from skillsaw.discovery.excludes import is_root_or_ancestor_excluded
@@ -532,7 +533,9 @@ def tool_types(
         ("cursor", tool_marker("cursor") or legacy_cursor()),
         (
             "copilot",
-            tool_marker("copilot") or any(path.name.endswith(".instructions.md") for path in files),
+            tool_marker("copilot")
+            or any(path.name.endswith(".instructions.md") for path in files)
+            or any(not is_excluded(path) for path in copilot_hook_files(root)),
         ),
         ("cline", cline_marker()),
         ("devin", devin_marker()),

@@ -117,6 +117,7 @@ from .json_config import (
     parse_hooks_events,
 )
 from .agent_plugin_hooks import AgentPluginHooksBlock
+from .copilot import CopilotHooksBlock
 from .coderabbit import (
     CodeRabbitContentBlock,
     _CODERABBIT_FILENAME,
@@ -208,6 +209,7 @@ __all__ = [
     "CodexInlineMcpBlock",
     "CopilotAgentMcpBlock",
     "HooksBlock",
+    "CopilotHooksBlock",
     "MuseHooksBlock",
     "GrokHooksBlock",
     "GrokInlineHooksBlock",
