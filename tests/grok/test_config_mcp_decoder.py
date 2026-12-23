@@ -309,6 +309,23 @@ def test_mcp_decoder_matches_native_variant_controls(tmp_path, name, body, trans
         assert reason in found[0]["message"]
 
 
+@pytest.mark.parametrize(
+    "body,expected",
+    [
+        (URL + 'headers_helper = "bin/auth"\n', "bin/auth"),
+        (URL + 'headersHelper = "bin/auth"\n', "bin/auth"),
+        (URL + 'headersHelper = "bin/camel"\nheaders_helper = "bin/snake"\n', "bin/snake"),
+        (URL + "headers_helper = 42\n", None),
+        (URL + 'headers_helper = "  "\n', None),
+        (COMMAND + 'headers_helper = "bin/auth"\n', None),
+    ],
+)
+def test_headers_helper_reaches_the_normalized_server(tmp_path, body, expected):
+    _, servers = inspect_lint(fixture(tmp_path, body))
+
+    assert servers["docs"].headers_helper == expected
+
+
 def test_nested_type_failures_stay_one_bounded_server_finding(tmp_path):
     found, _servers = inspect_lint(fixture(tmp_path, URL + "setup = { fields = [{}, {}, {}] }\n"))
     assert len(found) == 1
