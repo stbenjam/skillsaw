@@ -173,8 +173,8 @@ def test_bump_restamps_since_on_new_rules_only(tmp_path):
 
 
 def test_bump_fails_when_new_rule_is_missing_since(tmp_path):
-    """A new rule without a matching since attribute must fail the bump rather
-    than shipping with an inherited or stale since value."""
+    """A new rule without a matching since attribute must fail before writing
+    any release metadata so retrying still sees the original baseline."""
     repo = _make_repo(tmp_path)
     builtin = repo / "src" / "skillsaw" / "rules" / "builtin"
     builtin.mkdir(parents=True)
@@ -183,6 +183,14 @@ def test_bump_fails_when_new_rule_is_missing_since(tmp_path):
     )
     _init_git_with_tag(repo, f"v{OLD}")
 
+    valid_new = builtin / "valid_new.py"
+    valid_new.write_text(
+        "class ValidNewRule(Rule):\n"
+        f'    since = "{OLD}"\n'
+        "    @property\n"
+        "    def rule_id(self):\n"
+        '        return "valid-new"\n'
+    )
     forgot = builtin / "forgot_since.py"
     forgot.write_text(
         "class ForgotSinceRule(Rule):\n"
@@ -195,3 +203,22 @@ def test_bump_fails_when_new_rule_is_missing_since(tmp_path):
     assert result.returncode == 1
     assert "forgot-since" in result.stderr
     assert "no 'since' attribute" in result.stderr
+    # Nothing was rewritten on failure, so retrying still fails cleanly.
+    assert f'version = "{OLD}"' in (repo / "pyproject.toml").read_text()
+    assert f'__version__ = "{OLD}"' in (repo / "src" / "skillsaw" / "__init__.py").read_text()
+    assert f'since = "{OLD}"' in valid_new.read_text()
+    retry = _run(repo)
+    assert retry.returncode == 1
+
+
+def test_bump_fails_when_previous_release_tag_is_missing(tmp_path):
+    """When builtin rules exist, a shallow or untagged checkout must fail
+    instead of silently skipping new-rule since restamping."""
+    repo = _make_repo(tmp_path)
+    (repo / "src" / "skillsaw" / "rules" / "builtin").mkdir(parents=True)
+
+    result = _run(repo)
+    assert result.returncode == 1
+    assert f"tag v{OLD}" in result.stderr
+    assert "git fetch --tags" in result.stderr
+    assert f'version = "{OLD}"' in (repo / "pyproject.toml").read_text()
