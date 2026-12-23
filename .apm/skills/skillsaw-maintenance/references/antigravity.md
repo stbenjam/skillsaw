@@ -77,7 +77,8 @@ changing a rule here.
     binary is Go and carries `regexp/syntax` types, which implies RE2.
   - Missing `command` and empty `command` both load.
 - **MCP shape**: root must be `{"mcpServers": {…}}`; a bare server map is silently
-  ignored. A syntax error or non-object root is **exit 1**. Any per-server shape
+  ignored. A syntax error or non-object root is **exit 1**; since 1.6.2 comments,
+  trailing commas and a UTF-8 BOM load. Any per-server shape
   problem drops that server *silently*: non-object server, non-string/non-null `env` values
   or `args` elements, non-string/non-null `command`, `url`, `serverUrl` or `cwd`,
   bad `disabledTools` type, an
@@ -89,9 +90,9 @@ changing a rule here.
   fields: `env`, `headers`, `clientId`/`clientSecret`, `oauth.clientId`/`clientSecret`.
   Null `disabledTools` elements are accepted. A mistyped `type` is also tolerated.
 - **Plugin manifest**: `plugins/<n>/plugin.json`, direct children only, parsed
-  as **JSONC** with six meaningful fields — `name`, `description`, `disabled`,
-  `logo`, `version` and `displayName` (`display_name` is also accepted, alone or
-  beside it). Every other key including `$schema`
+  as **JSONC** with seven meaningful fields — `name`, `description`, `disabled`,
+  `logo`, `version`, `displayName` (`display_name` is also accepted, alone or
+  beside it) and `skills` (a string, or an array of strings and nulls). Every other key including `$schema`
   and `author` is discarded and the plugin loads. `name` is optional for discovery (it defaults to the directory
   name) and required by `agy plugin validate` / `install`, which also enforce
   `[A-Za-z0-9_-]` with no leading dot. The last of several same-named keys wins. The manifest
@@ -200,6 +201,22 @@ Same isolated `HOME` method (`agy --add-dir ... --log-file ... agents`).
 | `plugin.json` duplicate known keys (`{"name": 42, "name": "ok"}`, `{"disabled": "no", "disabled": false}`) | `agy agents` | Last value wins per exact key: bad-then-good loads clean, good-then-bad fails. |
 | `plugin.json` with both `displayName` and `display_name` | `agy agents` | Both strings load clean; either key mistyped (`42`) fails independently. |
 | `plugin.json` with lone Unicode surrogate (`\ud800`) or `1e400` in unknown field; `NaN` | `agy agents` | Surrogates and `1e400` load clean; `NaN` fails. Exact-case matching for all 6 fields is unchanged (`Name`, `Version`, `displayname` remain unknown). |
+
+### Rechecked with agy 1.6.3 (2026-12-23)
+
+Same isolated `HOME` method; MCP cases read `agy mcp list` at the global path.
+`agy` embeds its changelog (`strings` on the binary, `# Antigravity CLI Changelog`),
+which lists loader changes by version: read it first.
+
+| Input | Observable | Result |
+| --- | --- | --- |
+| `mcp_config.json` with a comment, a trailing comma, or a UTF-8 BOM | `agy mcp list` | The control server is listed. `NaN`, `[]` and single quotes still exit 1. |
+| `plugin.json` `skills: 5`, `true`, `{}` or `[5]` | `agy agents` | Plugin absent: `cannot unmarshal … into Go value of type []string`. |
+| `skills: "./skills"`, `[]`, `["a", null]`, `null`; `Skills: 5` | `agy agents` | Plugin loads. `agy plugin validate` warns about a listed path that does not exist. |
+| A numeric value for 43 other manifest keys, including `hooks`, `mcpServers`, `agents` and `interface` | `agy agents` | Plugin loads. |
+| Native `hooks.json` event keys given a numeric value, for 15 event names | `hooks_manager.go` | The same six events are typed; `UserPromptSubmit`, `SubagentStop` and the rest are ignored. |
+| Handler, group and hook-level keys with wrong types; comments, trailing commas and a BOM in `hooks.json`; BOM and comments in `agents.json` / `plugins.json` | same logs | Unchanged from 1.5.11. |
+| `$schema` naming Agent Plugins 1.0.0 or 1.1.0 | `agy agents` | Loads. The changelog adds 1.1.0 support, with portable `hooks.json`, in 1.6.1. |
 
 These are loader observations. They do not demonstrate hook dispatch or MCP
 connections. Shared-file scanner tests separately verify that commands and

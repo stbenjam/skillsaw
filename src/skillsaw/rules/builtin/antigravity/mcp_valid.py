@@ -21,7 +21,7 @@ _SERVER_DROPPED = "Antigravity drops the server silently and loads the rest of t
 class AntigravityMcpValidRule(Rule):
     """Validate an Antigravity ``mcp_config.json``.
 
-    Two failure scopes, both measured against ``agy`` 1.1.26:
+    Two failure scopes, both measured against ``agy`` 1.6.3:
 
     * A JSON syntax error, or a non-null root/wrapper that is not an object, is
       **startup-fatal** — ``agy`` exits 1 with one message naming the file,
@@ -97,15 +97,6 @@ class AntigravityMcpValidRule(Rule):
     def _check_file(
         self, block: AntigravityMcpBlock, accepted: FrozenSet[str]
     ) -> List[RuleViolation]:
-        if block.has_utf8_bom():
-            return [
-                self.violation(
-                    "mcp_config.json starts with a UTF-8 BOM; remove it so Antigravity can "
-                    "parse the file (otherwise it exits 1 and no session starts)",
-                    file_path=block.path,
-                    fingerprint_discriminator="utf8-bom",
-                )
-            ]
         if block.parse_error:
             return [
                 self.violation(
