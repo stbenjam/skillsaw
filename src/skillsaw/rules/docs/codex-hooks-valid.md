@@ -26,12 +26,12 @@ matcher-group `hooks` field defaults to an empty handler list. Both are
 accepted, unlike explicit null or a value of the wrong type. Empty event
 arrays do not count as a second active source for the both-files advisory.
 
-In JSON, `matcher: null` means unset. Command handlers also accept null for
-`commandWindows` (or `command_windows`), `statusMessage`, `timeout`, and
-`additionalContextLimit`; MCP tool handlers accept it for `statusMessage`
-and `timeout`. These are optional fields in Codex's released configuration
-deserializer. A default does not imply nullability: command `async` must
-still be a boolean, and MCP `input` must still be an object. Null does not
+In JSON, `matcher: null` means unset. Both handler types also accept null for
+`statusMessage`, `timeout`, `additionalContextLimit`, and `onFailure`, and
+command handlers for `commandWindows` (or `command_windows`). These are
+optional fields in Codex's released configuration deserializer. A default does
+not imply nullability: command `async` and `includeWorkspaceRoots` must still
+be booleans, and MCP `input` must still be an object. Null does not
 make a field valid on another handler type or resolve a Windows alias
 conflict. MCP `input` also cannot contain null inside an object or array:
 Codex converts these arguments to TOML for trust hashing and refuses values
@@ -131,8 +131,8 @@ the measured refusals cost the whole CLI rather than the file.
   or a handler missing a required field (`command` for command handlers,
   `server` and `tool` for MCP tool handlers).
 - *A field is the wrong type*: a non-string `command`, a `statusMessage` that
-  is neither a string nor null, or a `timeout` that is neither a number nor
-  null. In a `config.toml`, `timeout` and `additionalContextLimit` must also
+  is neither a string nor null, a `timeout` that is neither a number nor
+  null, or an `onFailure` other than `continue`, `block`, or null. In a `config.toml`, `timeout` and `additionalContextLimit` must also
   be non-negative whole numbers. Both files deserialize them as unsigned
   integers; the JSON path keeps the looser check deliberately, so an upgrade
   does not surface a
@@ -140,8 +140,10 @@ the measured refusals cost the whole CLI rather than the file.
 - *One field written twice*: a handler carrying both `commandWindows` and
   `command_windows`. They are one field, and Codex refuses the document over
   the duplicate.
-- *The combination is not supported*: an `mcp_tool` handler on `SessionEnd`.
-  Codex warns and skips this one entry rather than refusing the file.
+- *The combination is not supported*: an `mcp_tool` handler on `SessionEnd`,
+  or `onFailure: block` on an `async` command handler or on `SessionEnd`,
+  `PreModelRequest`, or `PostModelRequest`, which cannot block. Codex warns and
+  skips this one entry rather than refusing the file.
 
 **Warnings** — the file loads and something in it does not fire. Codex says
 nothing at all about an unknown name — of an event, a handler field or an
@@ -267,8 +269,8 @@ matcher = "Bash"
 - Rewrite `prompt` and `agent` handlers as `command` or `mcp_tool` handlers.
 - Give every command handler a `command`, and every MCP tool handler both
   `server` and `tool`. Keep handler-specific fields with their type:
-  `commandWindows`, `additionalContextLimit` and `async` belong to command
-  handlers, `input` to MCP tools. Spell them exactly — an unrecognized
+  `commandWindows` and `async` belong to command handlers, `input` to MCP
+  tools. Spell them exactly — an unrecognized
   handler key, and an unrecognized key on an event group, are both dropped
   without a word.
 - In `config.toml`, write each event as an array of tables

@@ -460,6 +460,9 @@ class TestNullableJsonFields:
             ({"type": "command", "command": "echo checked"}, "additionalContextLimit"),
             ({"type": "mcp_tool", "server": "policy", "tool": "check"}, "statusMessage"),
             ({"type": "mcp_tool", "server": "policy", "tool": "check"}, "timeout"),
+            ({"type": "command", "command": "echo checked"}, "onFailure"),
+            ({"type": "mcp_tool", "server": "policy", "tool": "check"}, "onFailure"),
+            ({"type": "mcp_tool", "server": "policy", "tool": "check"}, "additionalContextLimit"),
         ],
     )
     def test_an_optional_nullable_field_is_accepted(self, tmp_path, handler, field):
@@ -471,6 +474,7 @@ class TestNullableJsonFields:
         "handler,field,expected",
         [
             ({"type": "command", "command": "echo checked"}, "async", "bool"),
+            ({"type": "command", "command": "echo checked"}, "includeWorkspaceRoots", "bool"),
             ({"type": "mcp_tool", "server": "policy", "tool": "check"}, "input", "dict"),
             ({"type": "command"}, "command", "str"),
             ({"type": "mcp_tool", "tool": "check"}, "server", "str"),
@@ -484,9 +488,7 @@ class TestNullableJsonFields:
         assert messages(found) == [f"Hook PreToolUse[0].hooks[0] '{field}' must be a {expected}"]
         assert found[0].severity == Severity.ERROR
 
-    @pytest.mark.parametrize(
-        "field", ["commandWindows", "command_windows", "additionalContextLimit"]
-    )
+    @pytest.mark.parametrize("field", ["commandWindows", "command_windows"])
     def test_null_does_not_make_a_command_field_an_mcp_field(self, tmp_path, field):
         repo = _root_hooks_repo(
             tmp_path,
@@ -523,6 +525,55 @@ class TestNullableJsonFields:
             "Hook PreToolUse[0].hooks[0] sets both 'commandWindows' and 'command_windows'"
         ]
         assert found[0].severity == Severity.ERROR
+
+
+_BLOCKING_HANDLERS = [
+    {"type": "command", "command": "echo checked"},
+    {"type": "mcp_tool", "server": "policy", "tool": "check"},
+]
+
+
+class TestFailurePolicyAndWorkspaceRoots:
+    """``onFailure`` and ``includeWorkspaceRoots``, read from Codex 0.180.0."""
+
+    @pytest.mark.parametrize("handler", _BLOCKING_HANDLERS)
+    @pytest.mark.parametrize("policy", ["continue", "block"])
+    def test_both_handler_types_accept_the_fields(self, tmp_path, handler, policy):
+        extra = {"onFailure": policy, "includeWorkspaceRoots": True, "additionalContextLimit": 5}
+        repo = _root_hooks_repo(tmp_path, _one_command_hook("PreToolUse", {**handler, **extra}))
+
+        assert _findings(repo) == []
+
+    @pytest.mark.parametrize("handler", _BLOCKING_HANDLERS)
+    def test_an_unknown_policy_is_an_error(self, tmp_path, handler):
+        document = _one_command_hook("PreToolUse", {**handler, "onFailure": "deny"})
+        (finding,) = _findings(_root_hooks_repo(tmp_path, document))
+
+        assert finding.severity == Severity.ERROR
+        assert finding.message == (
+            "Hook PreToolUse[0].hooks[0] 'onFailure' must be 'continue' or 'block', got 'deny'"
+        )
+
+    @pytest.mark.parametrize("event", ["SessionEnd", "PreModelRequest", "PostModelRequest"])
+    def test_block_on_an_event_that_cannot_block(self, tmp_path, event):
+        document = _one_command_hook(event, {**_BLOCKING_HANDLERS[0], "onFailure": "block"})
+        (finding,) = _findings(_root_hooks_repo(tmp_path, document))
+
+        assert finding.severity == Severity.ERROR
+        assert f"{event} cannot block, so Codex skips the handler" in finding.message
+
+    def test_block_on_an_async_command(self, tmp_path):
+        handler = {**_BLOCKING_HANDLERS[0], "async": True, "onFailure": "block"}
+        repo = _root_hooks_repo(tmp_path, _one_command_hook("PreToolUse", handler))
+        (finding,) = _findings(repo)
+
+        assert "an async hook cannot block" in finding.message
+
+    def test_continue_is_accepted_everywhere(self, tmp_path):
+        handler = {**_BLOCKING_HANDLERS[0], "async": True, "onFailure": "continue"}
+        repo = _root_hooks_repo(tmp_path, _one_command_hook("SessionEnd", handler))
+
+        assert _findings(repo) == []
 
 
 # ── Tokens Python accepts and Codex does not ────────────────────
