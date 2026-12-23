@@ -334,7 +334,11 @@ class ClaudeHooksValidRule(Rule):
                                         f"invalid value '{safe_display(value)}'. "
                                         f"Valid values: {', '.join(choices)}",
                                         file_path=block.path,
-                                        severity=Severity.WARNING if ignored else None,
+                                        severity=(
+                                            self.scope_severity(Severity.WARNING)
+                                            if ignored
+                                            else None
+                                        ),
                                     )
                                 )
 

@@ -470,15 +470,20 @@ class TestHooksJson:
         )
         assert "Valid values: continue, block" in found[0]["message"]
 
-    def test_on_failure_invalid_value_on_mcp_tool_warns(self, tmp_path):
+    @pytest.mark.parametrize("configured,expected", [(None, "warning"), ("error", "error")])
+    def test_on_failure_invalid_value_on_mcp_tool(self, tmp_path, configured, expected):
         # Claude Code loads the hook and ignores the value, so it fails open.
         repo = copy_fixture("hooks-on-failure", tmp_path)
         path = repo / "hooks/hooks.json"
         data = json.loads(path.read_text())
         data["hooks"]["PreToolUse"][0]["hooks"][2]["onFailure"] = "Block"
         path.write_text(json.dumps(data))
+        if configured:
+            (repo / ".skillsaw.yaml").write_text(
+                f"rules:\n  claude-hooks-valid:\n    severity: {configured}\n"
+            )
         (found,) = violations(run_lint(repo, "--rule", "claude-hooks-valid"))
-        assert found["severity"] == "warning"
+        assert found["severity"] == expected
         assert "field 'onFailure' has invalid value 'Block'" in found["message"]
 
     def test_on_failure_invalid_value_respects_severity_override(self, tmp_path):
