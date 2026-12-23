@@ -1240,6 +1240,24 @@ class TestClaudeLoaderAgreement:
 @pytest.mark.integration
 class TestAgentskills:
 
+    def test_vibe_project_skill_gets_portable_rules(self, tmp_path):
+        repo = copy_fixture("vibe/project-clean", tmp_path)
+        relative = ".vibe/skills/summarize-notes/SKILL.md"
+        skill = repo / relative
+        original = skill.read_text(encoding="utf-8")
+        assert "name: summarize-notes\n" in original
+        skill.write_text(
+            original.replace("name: summarize-notes\n", "name: Bad_Name\n", 1), encoding="utf-8"
+        )
+
+        result = run_lint(repo, "--rule", "agentskill-name")
+
+        assert result["rc"] == 1, result["stdout"] + result["stderr"]
+        assert "agentskills" in result["out"]["stats"]["repo_types"]
+        assert [
+            (violation["rule_id"], violation["file_path"]) for violation in violations(result)
+        ] == [("agentskill-name", relative)]
+
     def test_clean_agentskills_passes(self, tmp_path):
         repo = copy_fixture("agentskills/clean", tmp_path)
         r = run_lint(repo)
