@@ -1266,6 +1266,36 @@ class TestAgentskills:
             (violation["rule_id"], violation["file_path"]) for violation in violations(result)
         ] == [("agentskill-name", relative)]
 
+    @pytest.mark.parametrize(
+        "relative",
+        [
+            ".gemini/skills/release-notes/SKILL.md",
+            ".codex/skills/triage-flaky-test/SKILL.md",
+            ".factory/skills/add-migration/SKILL.md",
+            ".augment/skills/api-style/SKILL.md",
+            "services/billing/.codex/skills/reconcile-ledger/SKILL.md",
+        ],
+    )
+    def test_native_tool_skill_gets_portable_rules(self, tmp_path, relative):
+        """Each host's own skill directory is linted, a package's copy included."""
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        clean = run_lint(repo)
+        assert violations(clean) == []
+        assert len(clean["out"]["stats"]["skills"]) == 5
+
+        skill = repo / relative
+        name = skill.parent.name
+        skill.write_text(
+            skill.read_text(encoding="utf-8").replace(f"name: {name}\n", "name: Bad_Name\n", 1),
+            encoding="utf-8",
+        )
+        result = run_lint(repo, "--rule", "agentskill-name")
+
+        assert result["rc"] == 1, result["stdout"] + result["stderr"]
+        assert [
+            (violation["rule_id"], violation["file_path"]) for violation in violations(result)
+        ] == [("agentskill-name", relative)]
+
     def test_clean_agentskills_passes(self, tmp_path):
         repo = copy_fixture("agentskills/clean", tmp_path)
         r = run_lint(repo)
