@@ -1,5 +1,5 @@
 {
-  "claude_code_version": "2.1.319",
+  "claude_code_version": "2.1.357",
   "fixtures": {
     "agent-plugins/dual-ecosystem": {
       "official": [],
@@ -397,6 +397,7 @@
         ".claude-plugin/plugin.json: agents",
         ".claude-plugin/plugin.json: agents[0]",
         ".claude-plugin/plugin.json: commands[1]",
+        ".claude-plugin/plugin.json: workflows[0]",
         ".mcp.json: mcpServers.pager.env.PAGER_TOKEN"
       ],
       "skillsaw": [
