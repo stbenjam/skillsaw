@@ -17,7 +17,7 @@ Pi MCP servers must use supported field types and transports
 
 Pi 0.99.0 introduced first-party MCP servers in project `.pi/mcp.json`.
 Invalid entries are reported and skipped while valid sibling servers remain
-available. This opt-in rule checks the field contract in Pi 1.5.0.
+available. This opt-in rule checks the field contract in Pi 1.11.0.
 
 ## Checks
 
@@ -30,6 +30,7 @@ available. This opt-in rule checks the field contract in Pi 1.5.0.
   Legacy `sse` is rejected.
 - Arguments, environment values, headers, OAuth field types, callback ports,
   exposure values, timeout, description, and enabled flags match the host.
+- `protocol` is `auto` or `2026-07-28`.
 - `oauth.authServerMetadataUrl` is a string. Pi requires HTTPS, with HTTP
   allowed on `localhost`, `127.0.0.1`, and `[::1]`; URI semantics remain
   delegated to its WHATWG parser.
@@ -102,8 +103,8 @@ servers are not loaded.
 
 ## Upstream reference
 
-The release-tagged [configuration loader](https://github.com/earendil-works/pi/blob/v1.5.0/packages/coding-agent/src/extensions/mcp/config.ts)
-and [field validator](https://github.com/earendil-works/pi/blob/v1.5.0/packages/coding-agent/src/core/mcp-servers.ts)
+The release-tagged [configuration loader](https://github.com/earendil-works/pi/blob/v1.11.0/packages/coding-agent/src/extensions/mcp/config.ts)
+and [field validator](https://github.com/earendil-works/pi/blob/v1.11.0/packages/mcp/src/config.ts)
 define the checked contract. See the [Pi MCP documentation](https://pi.dev/docs/latest/mcp).
 
 ## Configuration

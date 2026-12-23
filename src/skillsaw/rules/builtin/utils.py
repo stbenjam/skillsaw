@@ -123,6 +123,7 @@ _RUST_UNSUPPORTED_CANDIDATE = re.compile(r"\(\?(?:<[=!]|[=!]|P=|[(#>])|\\(?:[1-9
 #: hosts' "does not compile: ".
 _NO_LOOK_AROUND = "Rust's regex has no look-around"
 _NO_BACKREFERENCES = "Rust's regex has no backreferences"
+_NUMBERED_BACKREFERENCE = re.compile(r"\\[1-9]")
 #: Rust's end-of-text anchor is ``\z`` alone; Python's ``\Z`` spelling is an
 #: unrecognized escape there (verified: Grok 1.0.13 drops the hook).
 _NO_UPPER_Z = "Rust's regex has no \\Z anchor (write \\z)"
@@ -302,7 +303,7 @@ def _has_extended_mode_flag(pattern: str) -> bool:
     return False
 
 
-def rust_matcher_error(matcher: str) -> Optional[str]:
+def rust_matcher_error(matcher: str, *, backtracking_fallback: bool = False) -> Optional[str]:
     """Why *matcher* fails to compile as a Rust regex, if it does.
 
     ``None`` when the pattern compiles, when it is longer than
@@ -311,6 +312,11 @@ def rust_matcher_error(matcher: str) -> Optional[str]:
     A host that compiles hook matchers with the
     Rust ``regex`` crate — Muse Code, Grok Build — drops the matcher group
     when this returns a string, and nothing else in the file.
+
+    ``backtracking_fallback`` is for a host that hands a pattern ``regex``
+    refuses over look-around or a numbered backreference to a backtracking
+    engine, as Grok Build does. That engine's dialect is not modelled, so such a
+    pattern gets no verdict.
 
     Two verdicts, because the dialects diverge in both directions. Python
     rejecting the pattern is one; the other is a construct Python *accepts*
@@ -326,6 +332,12 @@ def rust_matcher_error(matcher: str) -> Optional[str]:
         return None
     unsupported = _rust_unsupported(matcher)
     if unsupported is not None:
+        if backtracking_fallback and (
+            unsupported == _NO_LOOK_AROUND
+            or unsupported == _NO_BACKREFERENCES
+            and _NUMBERED_BACKREFERENCE.search(matcher)
+        ):
+            return None
         return unsupported
     try:
         # Rewritten, not skipped: a pattern carrying a Rust-only atom still

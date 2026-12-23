@@ -139,3 +139,21 @@ def test_uncompilable_matcher_honors_a_configured_severity(tmp_path, configured)
     assert len(findings) == 1
     assert "does not compile" in findings[0]["message"]
     assert findings[0]["severity"] == configured
+
+
+def test_http_handler_urls_grok_refuses_are_reported(tmp_path):
+    """The hosted, loopback and `$VARIABLE` URLs load; the other three do not."""
+    repo = copy_fixture("grok/http-hook-urls", tmp_path)
+    returncode, reported = lint(repo)
+
+    assert returncode == 0
+    found = [v for v in reported if v["rule_id"] == RULE]
+    assert {(v["file_path"], v["severity"]) for v in found} == {
+        (".grok/hooks/notify.json", "warning")
+    }
+    assert sorted(v["message"] for v in found) == [
+        "Hook SessionEnd[0].hooks[0] 'url' names a private or reserved address",
+        "Hook SessionEnd[0].hooks[1] 'url' must be an absolute URL",
+        "Hook Stop[0].hooks[3] 'url' uses plain http://, which Grok allows only to a "
+        "loopback host; use https://",
+    ]

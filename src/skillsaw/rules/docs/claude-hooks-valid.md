@@ -1,10 +1,14 @@
 Claude Code model-change hooks `PreModelSwitch` and `PostModelSwitch` are
-recognized alongside the existing events (available since Claude Code 2.1.251).
+recognized alongside the existing events (available since Claude Code 2.1.251),
+as are `Interrupt` and `PreSkillShellCommand`.
 
-The `onFailure` field on `command` and `http` handlers must be `"continue"` or
-`"block"` (available since Claude Code 2.1.295). Any other value is an error,
-because Claude Code rejects the file; on any other handler type the field is
-ignored, which is reported as a warning.
+The `onFailure` field on `command`, `http`, and `mcp_tool` handlers must be
+`"continue"` or `"block"` (available since Claude Code 2.1.295, and on
+`mcp_tool` since 2.1.328). Any other value is an error on `command` and `http`,
+because Claude Code rejects the hook. On `mcp_tool` it is a warning: Claude
+Code loads the hook and ignores the value, so a gate meant to block fails open.
+On `prompt` and `agent` handlers the field itself is ignored, which is also a
+warning.
 
 ## Why
 

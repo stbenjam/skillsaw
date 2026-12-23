@@ -6,6 +6,7 @@
       "args": ["workspace-mcp", "--read-only"],
       "env": {"WORKSPACE_TOKEN": "!credential-tool read workspace"},
       "timeout": 0.5,
+      "protocol": "2026-07-28",
       "enabled": false,
       "description": "Read workspace files and search project symbols.",
       "exposure": "codemode-deferred",

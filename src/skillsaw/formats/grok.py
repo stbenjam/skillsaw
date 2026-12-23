@@ -10,7 +10,7 @@ Grok-specific facts live here rather than spread through rule code.
 
 Sources:
 
-* The user guide shipped with 1.0.77 — ``10-hooks.md`` (events, the Cursor
+* The user guide shipped with 2.0.15 — ``10-hooks.md`` (events, the Cursor
   alias table, handler fields and "Unsupported Handler Fields", the reserved
   environment variables, the matcher-per-event table) — and the 1.0.13
   guide's ``12-project-rules.md``, ``08-skills.md``,
@@ -22,8 +22,8 @@ Sources:
   event names (check for typos).`` and ``hook env: ignoring user-supplied
   value for runner-reserved key (the runner-injected value always wins)``.
 
-The hooks facts below were verified against Grok Build 1.0.77
-(``50ca579fa996``, stable), the rest against 1.0.13 (``5e9a58528b76``),
+The hooks facts below were verified against Grok Build 2.0.15
+(``f5c6f2a85b5a``), the rest against 1.0.13 (``5e9a58528b76``),
 rather than read off the docs. Method: an isolated ``HOME`` and
 ``GROK_HOME`` (the real ``~/.grok`` untouched) with one hook file per case
 under ``$GROK_HOME/hooks/`` — user scope, always trusted, so no folder-trust
@@ -57,7 +57,8 @@ only a parse error and a non-object ``hooks`` are listed there.
 * **That handler** — a handler that is not an object; no ``type``, or a
   ``null`` one; a ``type`` outside :data:`HOOK_HANDLER_TYPES`; a
   ``command`` handler with no ``command`` or a ``null`` one, an ``http``
-  handler with no ``url`` or a ``null`` one; any field in
+  handler with no ``url``, a ``null`` one, or one
+  :func:`hook_url_problem` names; any field in
   :data:`HANDLER_FIELDS` carrying the wrong JSON type, including a
   ``null`` ``failClosed``; both spellings of :data:`FAIL_CLOSED_FIELDS` at
   once; and a field in :data:`SKIPPING_HANDLER_FIELDS` set to a value that
@@ -70,8 +71,9 @@ only a parse error and a non-object ``hooks`` are listed there.
 
 ``matcher`` is a regex Grok compiles at load time with Rust's ``regex``
 crate — verified by loading ``\p{L}+`` and ``[a-z&&[^aeiou]]``, which
-Python's ``re`` rejects, and by watching ``(?<=x)y`` and ``(a)\1`` drop
-their groups, which Rust rejects and Python accepts. ``""`` and ``"*"`` are
+Python's ``re`` rejects. A pattern that crate refuses over look-around or a
+numbered backreference goes to a backtracking engine instead: 2.0.15 loads
+``(?<=x)y`` and ``(a)\1``. ``""`` and ``"*"`` are
 both catch-alls rather than patterns. What the matcher tests depends on the
 event; on the two events in :data:`MATCHER_IGNORED_EVENTS` it is kept in
 the configuration and ignored at dispatch.
@@ -79,9 +81,11 @@ the configuration and ignored at dispatch.
 
 from __future__ import annotations
 
+import ipaddress
 import re
 from pathlib import Path
 from typing import Any, Dict, List, Mapping, Optional, Set
+from urllib.parse import urlsplit
 
 # ``inline_documents`` unpacks the "a path, an array of paths, or the object
 # itself" manifest shape Claude Code defined and both Codex and Grok
@@ -300,6 +304,50 @@ def asks_for_nothing(value: Any) -> bool:
     an ``if`` of either skips the handler.
     """
     return value is None or value is False or value in ("", [], {})
+
+
+def hook_url_problem(url: str) -> Optional[str]:
+    """Why Grok refuses to load an ``http`` handler posting to *url*, if it does.
+
+    Measured against 2.0.15, which checks the URL at load: ``https://`` to
+    any public host, or either scheme to a loopback one. A ``$`` variable in
+    the scheme or authority defers that check to run time, so it gets no
+    verdict here, and neither does a spelling only a URL parser can settle.
+    """
+    scheme, separator, rest = url.strip().partition("://")
+    # Without "://" the whole URL is in *scheme*, so cut either at its path.
+    authority = re.split(r"[/?#\\]", rest if separator else scheme, maxsplit=1)[0]
+    if "$" in authority or separator and "$" in scheme:
+        return None
+    if not separator:
+        # ``https:/host`` and ``https:host`` still load; ``host:8080`` does not.
+        if scheme.lower().startswith(("http:", "https:")):
+            return None
+        return "must be an absolute URL"
+    if scheme.lower() not in ("http", "https"):
+        return "must use https://, or http:// to a loopback host"
+    try:
+        host = urlsplit(url.strip()).hostname
+    except ValueError:
+        return None
+    if not host:
+        return "has no host"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        if host.rsplit(".", 1)[-1].isdecimal():
+            return None  # A shorthand IPv4 spelling such as ``127.1``.
+        if scheme.lower() == "http" and host != "localhost":
+            return "uses plain http://, which Grok allows only to a loopback host; use https://"
+        return None
+    address = getattr(address, "ipv4_mapped", None) or address
+    if address.is_loopback:
+        return None
+    if not address.is_global or address.is_multicast:
+        return "names a private or reserved address"
+    if scheme.lower() == "http":
+        return "uses plain http://, which Grok allows only to a loopback host; use https://"
+    return None
 
 
 #: Environment variables the hook runner injects into every hook process. A

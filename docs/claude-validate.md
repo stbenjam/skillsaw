@@ -16,14 +16,14 @@ repositories that also target Codex, Cursor, Grok and other hosts.
 
 ## How the checks map
 
-Measured against Claude Code 2.1.319.
+Measured against Claude Code 2.1.357.
 
 | Official validator check | skillsaw rule | Status |
 | --- | --- | --- |
 | `plugin.json` is valid JSON with a string `name` and string `version` | [`claude-plugin-json-valid`](rules/claude-plugin-json-valid.md) | Overlap |
 | Missing `description`, `author` or `version` (warning) | [`claude-plugin-json-valid`](rules/claude-plugin-json-valid.md) `recommended-fields` | Overlap |
 | Plugin name not kebab-case (warning) | [`claude-plugin-naming`](rules/claude-plugin-naming.md) | Overlap |
-| Component paths (`commands`, `agents`, `skills`, `hooks`, `mcpServers`, `outputStyles`, `lspServers`) missing or climbing out with `..` | [`claude-plugin-json-valid`](rules/claude-plugin-json-valid.md) | Overlap |
+| Component paths (`commands`, `agents`, `skills`, `hooks`, `mcpServers`, `outputStyles`, `lspServers`, `workflows`) missing or climbing out with `..` | [`claude-plugin-json-valid`](rules/claude-plugin-json-valid.md) | Overlap |
 | `${user_config.KEY}` in MCP config without `userConfig.KEY` | [`claude-plugin-json-valid`](rules/claude-plugin-json-valid.md) | Overlap |
 | `marketplace.json` schema: `name`, `owner.name`, `plugins`, string entry names | [`claude-marketplace-json-valid`](rules/claude-marketplace-json-valid.md) | Overlap |
 | Entry `source` must start with `./`; a bare name needs `metadata.pluginRoot`; no `..` | [`claude-marketplace-json-valid`](rules/claude-marketplace-json-valid.md) | Overlap |
