@@ -10,7 +10,7 @@ from skillsaw.blocks import GeminiExtensionBlock
 from skillsaw.context import RepositoryContext, RepositoryType
 from skillsaw.diagnostics import safe_display
 from skillsaw.formats import gemini
-from skillsaw.paths import safe_exists
+from skillsaw.paths import safe_is_file
 from skillsaw.rule import Rule, RuleViolation, Severity
 
 #: The core of a semantic version, with any prerelease or build suffix.
@@ -85,8 +85,13 @@ class GeminiExtensionValidRule(Rule):
         yield from self._check_mcp_servers(data.get("mcpServers"))
 
     def _check_context_files(self, data: dict, directory: Path) -> Iterator[_Finding]:
-        if not data.get("contextFileName"):
+        declared = data.get("contextFileName")
+        # Gemini reads any falsy value as "not set" and uses the default.
+        if not declared:
             return
+        entries = declared if isinstance(declared, list) else [declared]
+        if not all(isinstance(entry, str) for entry in entries):
+            yield "'contextFileName' must be a string or a list of strings", None
         for name in gemini.context_file_names(data):
             if _is_templated(name):
                 continue
@@ -96,7 +101,7 @@ class GeminiExtensionValidRule(Rule):
                     f"'contextFileName' must stay inside the extension: '{shown}' is ignored",
                     None,
                 )
-            elif not safe_exists(directory / name):
+            elif not safe_is_file(directory / name):
                 yield (
                     f"'contextFileName' points at a missing file: '{shown}'",
                     self.scope_severity(Severity.WARNING),

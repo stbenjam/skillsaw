@@ -15,7 +15,8 @@ Errors are defects that Gemini CLI or its validator rejects:
 - The file is not a JSON object.
 - `name` or `version` is missing.
 - `name` has a character other than a letter, number or dash.
-- `contextFileName` is absolute or contains `..`.
+- `contextFileName` is not a string or a list of strings, is absolute, or
+  contains `..`.
 - `mcpServers` is not an object, or a server has no `command`, `url`,
   `httpUrl` or `tcp`.
 

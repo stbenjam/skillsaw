@@ -135,3 +135,19 @@ def test_content_paths_do_not_reclassify_extension_files(tmp_path):
     names = {block.path.name: type(block) for block in context.lint_tree.find(ContentBlock)}
     assert names["RELEASES.md"] is GeminiMdBlock
     assert not {"gemini-extension.json", "hooks.json"} & set(names)
+
+
+@pytest.mark.parametrize(
+    "value, expected",
+    [
+        ({"path": "GEMINI.md"}, ["'contextFileName' must be a string or a list of strings"]),
+        ([7], ["'contextFileName' must be a string or a list of strings"]),
+        ("docs", ["'contextFileName' points at a missing file: 'docs'"]),
+        (False, []),
+    ],
+)
+def test_context_file_name_must_name_files(tmp_path, value, expected):
+    (tmp_path / "docs").mkdir()
+    manifest = {"name": "tools", "version": "1.0.0", "contextFileName": value}
+    (tmp_path / "gemini-extension.json").write_text(json.dumps(manifest), encoding="utf-8")
+    assert [message for *_, message in findings(lint(tmp_path), RULE)] == expected
