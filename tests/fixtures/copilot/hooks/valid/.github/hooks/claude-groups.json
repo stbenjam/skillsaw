@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "hooks": {
+    // Keep in step with the pre-commit formatter.
+    "PostToolUse": [
+      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "npm run format:changed" }] }
+    ]
+  }
+}

@@ -1,0 +1,4 @@
+{
+  "sessionStart": [{ "type": "command", "bash": "./scripts/setup-env.sh" }],
+  "sessionEnd": [{ "type": "command", "bash": "./scripts/upload-log.sh" }]
+}

@@ -182,12 +182,13 @@ RULE_GROUPS = [
     (
         "Copilot / VS Code",
         "copilot",
-        ["copilot-agent-valid"],
+        ["copilot-agent-valid", "copilot-hooks-valid"],
         "Validates target-aware YAML frontmatter in `.github/agents/**/*.md` "
         "and legacy `.github/chatmodes/**/*.chatmode.md`: shared fields, real "
         "booleans, tools and model collections, subagents, handoffs, cloud MCP "
         "servers, metadata, and preview hooks. Embedded MCP and hooks also reach "
-        "the shared security and policy rules. Enabled automatically wherever "
+        "the shared security and policy rules. Also validates the hook files in "
+        "`.github/hooks/*.json`. Enabled automatically wherever "
         "Copilot or VS Code repository content is detected.",
     ),
     (
@@ -342,7 +343,7 @@ RULE_GROUPS = [
         "and plugin hooks, Muse Code's `.muse/hooks.json`, "
         "Grok Build's `.grok/hooks/*.json` and its plugin hooks, ZCode's "
         "`.zcode/config.json` and plugin hooks, Cursor's "
-        "`.cursor/hooks.json`, Google Antigravity's `hooks.json` in a customization "
+        "`.cursor/hooks.json`, Copilot's `.github/hooks/*.json`, Google Antigravity's `hooks.json` in a customization "
         "root or plugin, and skill, "
         "Claude-agent, and Copilot-agent frontmatter (`hooks:` key) — for supply-chain "
         "attack patterns (inspired by the "

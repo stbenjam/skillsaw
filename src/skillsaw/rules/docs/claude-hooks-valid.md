@@ -28,6 +28,7 @@ vocabularies of their own, and Cursor reads a flat per-event list of
 `command` and `prompt` entries; each host's files are validated by its own
 rule — [`codex-hooks-valid`](codex-hooks-valid.md),
 [`muse-hooks-valid`](muse-hooks-valid.md),
+[`copilot-hooks-valid`](copilot-hooks-valid.md),
 [`grok-hooks-valid`](grok-hooks-valid.md) and
 [`cursor-hooks-valid`](cursor-hooks-valid.md).
 
