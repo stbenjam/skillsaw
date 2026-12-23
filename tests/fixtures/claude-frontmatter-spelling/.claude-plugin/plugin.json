@@ -1,0 +1,6 @@
+{
+  "name": "release-tools",
+  "version": "1.2.0",
+  "description": "Release helpers for the platform team.",
+  "author": { "name": "Platform team" }
+}

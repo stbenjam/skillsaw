@@ -9,8 +9,10 @@ from skillsaw.lint_target import SkillNode
 from skillsaw.rule import Rule, RuleViolation, Severity
 
 #: Fields Claude Code reads only in their hyphenated spelling, with the value
-#: it assumes when the field is absent. Checked against Claude Code 2.1.354
-#: and https://code.claude.com/docs/en/skills. ``when_to_use`` is absent
+#: it assumes when the field is absent. From
+#: https://code.claude.com/docs/en/skills; running Claude Code 2.1.354 showed
+#: it ignoring other spellings of ``allowed-tools``, ``user-invocable`` and
+#: ``disable-model-invocation``. ``when_to_use`` is absent
 #: because its documented spelling has underscores.
 _FIELDS = {
     "allowed-tools": None,
@@ -68,8 +70,7 @@ class ClaudeFrontmatterSpellingRule(Rule):
         ignored = [
             (key, field)
             for key, value in frontmatter.items()
-            if (field := _intended_field(key)) is not None
-            and field not in frontmatter
+            if (field := _intended_field(key)) is not None and field not in frontmatter
             # Restating the default changes nothing, however it is spelled.
             and (_FIELDS[field] is None or value is not _FIELDS[field])
         ]
