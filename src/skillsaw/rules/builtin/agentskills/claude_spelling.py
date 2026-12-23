@@ -48,7 +48,7 @@ def _restates_default(field: str, value: Any) -> bool:
 class ClaudeFrontmatterSpellingRule(Rule):
     """Find skill and command fields Claude Code ignores because of their spelling"""
 
-    since = "0.23.0"
+    since = "0.24.0"
     provenance_scope = "claude"
     repo_types = frozenset(
         {RepositoryType.DOT_CLAUDE, RepositoryType.SINGLE_PLUGIN, RepositoryType.MARKETPLACE}
