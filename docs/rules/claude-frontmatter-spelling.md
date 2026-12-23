@@ -9,7 +9,7 @@ Claude skill and command fields must use the hyphenated spelling Claude Code rea
 |---|---|
 | **Severity** | warning (auto) |
 | **Autofix** | - |
-| **Since** | v0.23.0 |
+| **Since** | v0.24.0 |
 | **Repo Types** | dot-claude, marketplace, single-plugin |
 | **Category** | [Claude Code](claude.md) |
 

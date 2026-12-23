@@ -29,7 +29,7 @@ def _examples(items: List[str]) -> str:
 class CopilotHooksValidRule(Rule):
     """Validate the structure of .github/hooks/*.json"""
 
-    since = "0.23.0"
+    since = "0.24.0"
     repo_types = frozenset({RepositoryType.COPILOT})
 
     config_schema = {

@@ -32,7 +32,7 @@ def _validators():
 class AgentPluginHooksValidRule(Rule):
     """Validate the optional hooks component in an Agent Plugins 1.1.0 package."""
 
-    since = "0.23.0"
+    since = "0.24.0"
     repo_types = PORTABLE_COMPONENT_REPO_TYPES
 
     @property

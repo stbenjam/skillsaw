@@ -9,7 +9,7 @@ Portable hooks.json must declare supported events and valid command handlers
 |---|---|
 | **Severity** | error (auto) |
 | **Autofix** | - |
-| **Since** | v0.23.0 |
+| **Since** | v0.24.0 |
 | **Repo Types** | agent-plugin, codex-marketplace, codex-plugin |
 | **Category** | [Agent Plugins](agent-plugins.md) |
 

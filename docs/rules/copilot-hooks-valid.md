@@ -9,7 +9,7 @@ Copilot hook files must use known events and handlers Copilot can run
 |---|---|
 | **Severity** | error (auto) |
 | **Autofix** | - |
-| **Since** | v0.23.0 |
+| **Since** | v0.24.0 |
 | **Repo Types** | copilot |
 | **Category** | [Copilot / VS Code](copilot.md) |
 
