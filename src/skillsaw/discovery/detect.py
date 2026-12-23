@@ -88,11 +88,11 @@ NESTED_TOOL_SKILL_DIRS = (
     # ZCode reads ``.zcode/skills`` in every directory from the session's
     # working directory up to the git root, so a package's copy is live.
     zcode.TOOL_DIR_NAME,
+    *antigravity.ANTIGRAVITY_CONFIG_DIR_NAMES,
     # Codex, Droid and Auggie each read the layer of the package they work in.
     codex.CODEX_DIR_NAME,
     ".factory",
     ".augment",
-    *antigravity.ANTIGRAVITY_CONFIG_DIR_NAMES,
 )
 
 # Reserved marker directories an *ecosystem* uses to declare a plugin or a

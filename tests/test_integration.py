@@ -1347,6 +1347,23 @@ class TestAgentskills:
         owner = ".zcode/commands/review.md" if also_command else ".claude/skills/review/SKILL.md"
         assert {v["file_path"] for v in violations(prose)} == {owner}
 
+    @pytest.mark.parametrize("package, host", [("", ".gemini"), ("services/web", ".codex")])
+    def test_new_tool_links_keep_the_original_skill_path(self, tmp_path, package, host):
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        original = repo / package / ".agent/skills/review"
+        original.mkdir(parents=True)
+        skill = original / "SKILL.md"
+        skill.write_text("---\nname: Bad_Name\ndescription: Review the changes.\n---\n")
+        link = repo / package / host / "skills/review"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(original, target_is_directory=True)
+
+        result = run_lint(repo, "--rule", "agentskill-name")
+        assert [v["file_path"] for v in violations(result)] == [skill.relative_to(repo).as_posix()]
+        fixed = run_cli(["fix", repo, "--rule", "agentskill-name"])
+        assert fixed.returncode == 0, fixed.stderr
+        assert not violations(run_lint(repo, "--rule", "agentskill-name"))
+
     def test_clean_agentskills_passes(self, tmp_path):
         repo = copy_fixture("agentskills/clean", tmp_path)
         r = run_lint(repo)
