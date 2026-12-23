@@ -756,7 +756,7 @@ class AgentSkillUnreferencedFilesRule(Rule):
                 continue
             # ``safe_resolve`` rather than a bare ``.resolve()``: a symlink
             # loop raises RuntimeError before Python 3.13 and OSError from
-            # 3.13 on, and this project supports 3.9 through 3.14. An
+            # 3.13 on, and this project supports 3.11 through 3.14. An
             # escaping RuntimeError turns the rule into a
             # rule-execution-error and discards all its findings.
             resolved = safe_resolve(base_dir / target)

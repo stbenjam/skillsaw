@@ -53,8 +53,8 @@ def config(tmp_path, body, name="repo"):
 def _toml_parse_errors(report, rule_id) -> int:
     """How many syntax failures *rule_id* reported.
 
-    Counted by skillsaw's own prefix, never by the parser's wording: the
-    3.9 floor resolves a separately versioned ``tomli``.
+    Counted by skillsaw's own prefix, never by the parser's wording: it
+    differs between Python versions.
     """
     return len(
         [v for v in violations_for(report, rule_id) if v["message"].startswith("Invalid TOML: ")]
@@ -168,8 +168,7 @@ def test_each_defect_is_reported_once(broken, path, message, severity) -> None:
 
 
 #: The two whole-file defects. Their messages quote the parser, whose exact
-#: wording is not a contract — the 3.9 floor resolves a separately versioned
-#: ``tomli`` — so what is pinned is skillsaw's own prefix and the line the
+#: wording is not a contract — it differs between Python versions — so what is pinned is skillsaw's own prefix and the line the
 #: author has to open.
 @pytest.mark.parametrize(
     ("path", "line"),

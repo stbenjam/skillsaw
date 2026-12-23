@@ -470,7 +470,7 @@ class TestResolveFailureModes:
 
     A symlink loop is ``RuntimeError`` before Python 3.13 and ``OSError``
     from 3.13 on (non-strict mode stopped raising entirely). skillsaw
-    supports 3.9-3.14, so the raising branches cannot be reproduced on any
+    supports 3.11-3.14, so the raising branches cannot be reproduced on any
     single interpreter — they are injected instead of simulated with real
     symlinks, which would only exercise whichever branch this runtime has.
     """
