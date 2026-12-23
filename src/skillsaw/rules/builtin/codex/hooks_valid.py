@@ -31,11 +31,13 @@ from skillsaw.formats.codex import (
     CODEX_HOOK_EVENTS,
     CODEX_HOOKS_FILENAME,
     CODEX_HOOK_FIELD_ALIASES,
+    CODEX_HOOK_FIELD_CHOICES,
     CODEX_HOOK_FILE_FIELDS,
     CODEX_HOOK_HANDLER_TYPES,
     CODEX_HOOK_MATCHER_EVENTS,
     CODEX_HOOK_MATCHER_TYPES,
     CODEX_HOOK_NO_MCP_TOOL_EVENTS,
+    CODEX_HOOK_NON_BLOCKING_EVENTS,
     CODEX_HOOK_NULLABLE_FIELDS,
     CODEX_HOOK_OPTIONAL_FIELDS,
     CODEX_HOOK_REQUIRED_FIELDS,
@@ -569,8 +571,29 @@ class CodexHooksValidRule(Rule):
                 )
             )
 
+        violations.extend(self._check_blocking(where, event, handler, block))
         violations.extend(self._check_timeout(where, event, handler, block))
         return violations
+
+    def _check_blocking(
+        self, where: str, event: Any, handler: Dict[str, Any], block: CodexHooksBlock
+    ) -> List[RuleViolation]:
+        """``onFailure: block`` where Codex cannot block, so it skips the handler."""
+        if handler.get("onFailure") != "block":
+            return []
+        if event in CODEX_HOOK_NON_BLOCKING_EVENTS:
+            reason = f"{safe_display(event)} cannot block"
+        elif handler["type"] == "command" and handler.get("async") is True:
+            reason = "an async hook cannot block"
+        else:
+            return []
+        return [
+            self.violation(
+                f"Hook {where} sets 'onFailure' to 'block', but {reason}, so Codex "
+                "skips the handler",
+                file_path=block.path,
+            )
+        ]
 
     def _check_fields(
         self,
@@ -639,6 +662,15 @@ class CodexHooksValidRule(Rule):
                     violations.append(
                         self.violation(
                             f"Hook {where} '{spelling}' must be a {expected.__name__}",
+                            file_path=block.path,
+                        )
+                    )
+                elif value not in CODEX_HOOK_FIELD_CHOICES.get(field, (value,)):
+                    choices = " or ".join(f"'{c}'" for c in CODEX_HOOK_FIELD_CHOICES[field])
+                    violations.append(
+                        self.violation(
+                            f"Hook {where} '{spelling}' must be {choices}, got "
+                            f"'{safe_display(value)}'",
                             file_path=block.path,
                         )
                     )
