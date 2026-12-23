@@ -29,7 +29,7 @@ Running Claude Code 2.1.354 with each of these spellings confirmed all three.
 
 ## What is checked
 
-These fields, in any underscore or camelCase spelling:
+These fields, in an underscore or camelCase spelling Claude Code ignores:
 
 - `allowed-tools`
 - `disallowed-tools`
@@ -48,6 +48,7 @@ There is no finding when:
   both `allowed-tools` and `allowedTools`.
 - The value is the default, as in `user_invocable: true`. The misspelling
   changes nothing.
+- The key is `disallowedTools`, which Claude Code also reads.
 - The field is `when_to_use`, which Claude Code documents with underscores.
 
 ## Examples

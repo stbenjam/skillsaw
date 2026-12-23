@@ -19,9 +19,18 @@ Codex installs only what the catalog lists, and it skips catalog entries
 it cannot resolve rather than reporting an error. Both halves of that
 failure are silent: a plugin directory missing from
 `.agents/plugins/marketplace.json` is never installable, and an entry
-pointing at a directory that does not exist — or that has no
-usable legacy `.codex-plugin/plugin.json` or supported portable root
-`plugin.json` — quietly disappears from the marketplace.
+pointing at a directory that does not exist, or that holds no plugin Codex
+can load, quietly disappears from the marketplace.
+
+A directory is loadable when any of these holds:
+
+- It has a legacy `.codex-plugin/plugin.json` or a supported portable root
+  `plugin.json`.
+- It has a `.claude-plugin/plugin.json` or `.cursor-plugin/plugin.json`, which
+  Codex reads when the first two are absent.
+- It has no manifest, and the catalog entry carries a field besides `name`,
+  `source` and `policy`, such as `category`. Codex builds the manifest from
+  the entry.
 
 ## Examples
 
