@@ -47,11 +47,13 @@ Standard discovery paths are checked automatically: `.agents/skills/`,
 `.agent/skills/`, `_agents/skills/`, `_agent/skills/`, `.apm/skills/`,
 `.claude/skills/`, `.github/skills/`, `.cursor/skills/`,
 `.clinerules/skills/`, `.cline/skills/`, `.qwen/skills/`,
-`.opencode/skills/` and `.opencode/skill/`. A portable `SKILL.md` under any
+`.opencode/skills/`, `.opencode/skill/`, `.gemini/skills/`,
+`.codex/skills/`, `.factory/skills/` and `.augment/skills/`. A portable `SKILL.md` under any
 of them makes the repository an Agent Skills repository, which turns on the
 `agentskill-*` rules. Mistral Vibe project skills at
 `.vibe/skills/<name>/SKILL.md` also receive these rules. Skillsaw checks
-the immediate skill directories in this location.
+the immediate skill directories in this location. A monorepo package's own
+`.codex/skills/`, `.factory/skills/` and `.augment/skills/` are checked too.
 
 Devin also reads native skills from `.devin/skills/`, including that directory
 under nested workspace/package roots. Those files deliberately use a separate
