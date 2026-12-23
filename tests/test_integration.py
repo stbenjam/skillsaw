@@ -1408,6 +1408,28 @@ class TestAgentskills:
             (expected_owner, "Missing required 'description' field")
         ]
 
+    def test_symlinked_command_to_real_skill_keeps_real_file_for_autofix(self, tmp_path):
+        repo = tmp_path / "repo"
+        skill = repo / ".claude/skills/foo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(
+            "---\nname: foo\ndescription: Run foo. Use when running foo.\n---\n\n"
+            "```bash\necho hello\n",
+            encoding="utf-8",
+        )
+        command = repo / ".claude/commands/foo.md"
+        command.parent.mkdir(parents=True)
+        command.symlink_to(Path("../skills/foo/SKILL.md"))
+
+        result = run_lint(repo, "--rule", "content-unclosed-fence")
+        found = violations(result)
+        assert [v["file_path"] for v in found] == [".claude/skills/foo/SKILL.md"]
+        assert found[0]["fixable"] is True
+
+        fixed = run_cli(["fix", str(repo), "--rule", "content-unclosed-fence", "--suggest"])
+        assert fixed.returncode == 0, fixed.stdout + fixed.stderr
+        assert violations(run_lint(repo, "--rule", "content-unclosed-fence")) == []
+
     @pytest.mark.parametrize("package, host", [("", ".gemini"), ("services/web", ".codex")])
     def test_new_tool_links_keep_the_original_skill_path(self, tmp_path, package, host):
         repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)

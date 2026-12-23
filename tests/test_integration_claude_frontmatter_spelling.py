@@ -86,3 +86,24 @@ def test_unclaimed_plugin_commands_keep_the_check(tmp_path):
     command.parent.mkdir(parents=True)
     shutil.copy(FIXTURE / ".claude" / "commands" / "hotfix.md", command)
     assert set(findings(lint(tmp_path))) == {"plugins/hotfix-tools/commands/hotfix.md"}
+
+
+def test_symlinked_agents_skill_to_claude_skill_is_checked(tmp_path):
+    target = tmp_path / ".claude/skills/deploy/SKILL.md"
+    target.parent.mkdir(parents=True)
+    target.write_text("---\nname: deploy\ndescription: Deploy.\nallowed_tools: Bash\n---\n\nRun.\n")
+    link = tmp_path / ".agents/skills/deploy"
+    link.parent.mkdir(parents=True)
+    link.symlink_to(target.parent, target_is_directory=True)
+
+    assert set(findings(lint(tmp_path))) == {".agents/skills/deploy/SKILL.md"}
+
+
+def test_null_or_empty_boolean_fields_do_not_warn(tmp_path):
+    skill = tmp_path / ".claude/skills/stub/SKILL.md"
+    skill.parent.mkdir(parents=True)
+    skill.write_text(
+        "---\nname: stub\ndescription: Stub.\n"
+        "user_invocable:\ndisable_model_invocation: ''\n---\n\nBody.\n"
+    )
+    assert findings(lint(tmp_path)) == {}

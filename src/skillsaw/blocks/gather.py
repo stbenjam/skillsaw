@@ -62,8 +62,34 @@ def dedupe_editorial_views(items, *, block_of, key):
         ]
     if not any(is_alias(item) for item in items):
         return items
-    originals = {key(item) for item in items if not is_alias(item)} - {None}
-    return [item for item in items if not is_alias(item) or key(item) not in originals]
+    from skillsaw.paths import safe_is_symlink
+
+    def is_symlink_view(item):
+        block = block_of(item)
+        return block is not None and safe_is_symlink(block.path)
+
+    real_non_aliases = {
+        key(item) for item in items if not is_alias(item) and not is_symlink_view(item)
+    } - {None}
+    real_aliases = {key(item) for item in items if is_alias(item) and not is_symlink_view(item)} - {
+        None
+    }
+    symlink_only_originals = (
+        {key(item) for item in items if not is_alias(item)} - real_non_aliases - {None}
+    )
+    # When the only non-alias view is a symlink and an alias view is the real
+    # file (e.g. .claude/commands/foo.md -> ../skills/foo/SKILL.md), keep the
+    # real file so autofix can edit it directly.
+    prefer_real_alias = real_aliases & symlink_only_originals
+    originals = ({key(item) for item in items if not is_alias(item)} - {None}) - prefer_real_alias
+    return [
+        item
+        for item in items
+        if (
+            (not is_alias(item) and key(item) not in prefer_real_alias)
+            or (is_alias(item) and key(item) not in originals)
+        )
+    ]
 
 
 gather_all_content_files = gather_all_content_blocks
