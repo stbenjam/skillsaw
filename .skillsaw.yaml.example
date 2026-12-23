@@ -463,6 +463,12 @@ rules:
     severity: error
     # report-unknown-fields: false
 
+  # Copilot hook files must use known events and handlers Copilot can run
+  copilot-hooks-valid:
+    enabled: auto
+    severity: error
+    # extra-events: []
+
   # Cursor hooks must use known events and valid commands; project hooks require version 1
   cursor-hooks-valid:
     enabled: auto

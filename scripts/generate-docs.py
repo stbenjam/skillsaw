@@ -146,7 +146,7 @@ RULE_GROUPS = [
     ),
     (
         "Copilot / VS Code",
-        ["copilot-agent-valid"],
+        ["copilot-agent-valid", "copilot-hooks-valid"],
         "Validates target-aware YAML frontmatter in `.github/agents/**/*.md` "
         "and legacy `.github/chatmodes/**/*.chatmode.md`: shared fields, real "
         "booleans, tools and model collections, subagents, handoffs, cloud MCP "
