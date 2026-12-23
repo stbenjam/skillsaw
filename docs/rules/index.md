@@ -3,7 +3,7 @@
 
 # Rules Reference
 
-skillsaw includes **125** built-in rules organized into the following categories:
+skillsaw includes **126** built-in rules organized into the following categories:
 
 - [Agent Plugins](agent-plugins.md) (4 rules)
 - [agentskills.io](agentskills.md) (8 rules)
