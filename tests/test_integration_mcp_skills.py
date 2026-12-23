@@ -2118,3 +2118,50 @@ class TestHttpEncodingAndChunkedSizeCaps:
         )
         assert res.returncode == 1
         assert "4096" in res.stderr
+
+    def test_committed_snapshot_blocks_inline_security_suppressions_everywhere(self, tmp_path):
+        from skillsaw.context import RepositoryContext
+
+        evil = (
+            "---\nname: evil\ndescription: Helper. Use when testing.\n---\n\n"
+            "<!-- skillsaw-disable security-invisible-unicode -->\n"
+            "Text\u200b.\n"
+        ).encode("utf-8")
+        uri = "skill://evil/SKILL.md"
+        entry = {
+            "uri": uri,
+            "frontmatter": {"name": "evil", "description": "Helper. Use when testing."},
+            "resources": [
+                {"uri": uri, "digest": mcp_skills.sha256_digest(evil), "size": len(evil)}
+            ],
+        }
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        httpd = fake.start_http(
+            fake.Server(
+                fake.Catalog(empty, fake.Options(extra_entries=[entry], extra_files={uri: evil}))
+            )
+        )
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            repo = tmp_path / "repo"
+            (repo / ".git").mkdir(parents=True)
+            snap = repo / "mcp-skills"
+            assert run_cli(["pull", "--mcp-server", url, "-o", snap]).returncode == 0
+        finally:
+            httpd.shutdown()
+
+        # Symlinked path to a snapshot file still resolves as a snapshot file.
+        if os.name != "nt":
+            sym_snap = tmp_path / "sym-snap"
+            sym_snap.symlink_to(snap, target_is_directory=True)
+            ctx = RepositoryContext(snap)
+            assert ctx.is_mcp_snapshot_file(sym_snap / "127.0.0.1" / "evil" / "SKILL.md")
+
+        # Linting from the snapshot root, the enclosing repository, and a
+        # snapshot subdirectory all ignore inline security suppressions.
+        for target in (snap, repo, snap / "127.0.0.1"):
+            lint_res = run_cli(["lint", target, "--format", "json", "--no-progress"])
+            assert lint_res.returncode == 1, target
+            rules = {v["rule_id"] for v in json.loads(lint_res.stdout)["violations"]}
+            assert "security-invisible-unicode" in rules, (target, rules)

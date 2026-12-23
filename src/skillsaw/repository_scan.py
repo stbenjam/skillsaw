@@ -14,7 +14,7 @@ from .formats.codex_instructions import candidate_filenames
 from .formats.openclaw import MANIFEST
 from .repository_types import RepositoryType, TOOL_REPO_TYPES
 from .utils import read_json
-from .paths import contained_resolve, relative_to_str, safe_resolve
+from .paths import contained_resolve, safe_exists, safe_is_symlink, safe_resolve
 
 if TYPE_CHECKING:
     from .discovery.detect import RepositoryScan
@@ -284,16 +284,65 @@ class RepositoryScanMixin:
                 r for p in self._mcp_snapshot_dirs if (r := safe_resolve(p)) is not None
             )
 
+    def _load_mcp_snapshot_protected_files(self) -> None:
+        if hasattr(self, "_mcp_snapshot_protected_resolved"):
+            return
+        from .formats.mcp_skills import SNAPSHOT_FILENAME, snapshot_contents
+
+        self._load_mcp_snapshot()
+        protected: Set[Path] = set()
+        seen_roots: Set[Path] = set()
+
+        def add_snapshot_files(snap_root: Path, files: Set[str] | frozenset[str]) -> None:
+            resolved_snap = safe_resolve(snap_root)
+            if resolved_snap is None:
+                return
+            for rel in files:
+                resolved = contained_resolve(resolved_snap / rel, resolved_snap)
+                if resolved is not None:
+                    protected.add(resolved)
+
+        resolved_root = safe_resolve(self.root_path)
+        if resolved_root is not None:
+            seen_roots.add(resolved_root)
+            add_snapshot_files(resolved_root, self._mcp_snapshot_files)
+
+        candidate_roots: List[Path] = []
+        # Ancestor snapshots cover linting a subdirectory of a pulled snapshot.
+        for directory in self.root_path.parents:
+            marker = directory / SNAPSHOT_FILENAME
+            if safe_exists(marker) and not safe_is_symlink(marker):
+                candidate_roots.append(directory)
+            if safe_exists(directory / ".git"):
+                break
+        # Contained snapshots cover linting a repository with a committed pull.
+        for snap_file in self._repository_scan().mcp_snapshot_files:
+            if resolved_root is not None and contained_resolve(snap_file, resolved_root) is None:
+                continue
+            candidate_roots.append(snap_file.parent)
+
+        for snap_root in candidate_roots:
+            resolved_snap = safe_resolve(snap_root)
+            if resolved_snap is None or resolved_snap in seen_roots:
+                continue
+            seen_roots.add(resolved_snap)
+            _, files = snapshot_contents(resolved_snap)
+            add_snapshot_files(resolved_snap, files)
+
+        self._mcp_snapshot_protected_resolved = frozenset(protected)
+
     def mcp_snapshot_skills(self) -> List[Path]:
         """Cached skill directories declared by a root ``mcp-skills-snapshot.json``."""
         self._load_mcp_snapshot()
         return list(self._mcp_snapshot_dirs)
 
     def is_mcp_snapshot_file(self, path: Path) -> bool:
-        """Whether a server supplied this file, even in a partial snapshot."""
-        self._load_mcp_snapshot()
-        relative = relative_to_str(path, self.root_path)
-        return relative is not None and relative.replace(os.sep, "/") in self._mcp_snapshot_files
+        """Whether a server supplied this file, even in a partial or nested snapshot."""
+        self._load_mcp_snapshot_protected_files()
+        if not self._mcp_snapshot_protected_resolved:
+            return False
+        resolved = self.resolve_path(path)
+        return resolved is not None and resolved in self._mcp_snapshot_protected_resolved
 
     def is_mcp_snapshot_skill(self, path: Path) -> bool:
         """Whether *path* is an Agent Skill declared by a root MCP snapshot."""

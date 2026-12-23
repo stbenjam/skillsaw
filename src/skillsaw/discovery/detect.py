@@ -23,6 +23,7 @@ from skillsaw.discovery.codex_instructions import probe_file
 from skillsaw.discovery.excludes import is_root_or_ancestor_excluded
 from skillsaw.formats.promptfoo import is_promptfoo_config
 from skillsaw.formats import antigravity, codex, devin, grok, muse, zcode
+from skillsaw.formats.mcp_skills import SNAPSHOT_FILENAME as MCP_SNAPSHOT_FILENAME
 from skillsaw.formats.openclaw import MANIFEST as OPENCLAW_MANIFEST
 from skillsaw.paths import Resolver, contained_resolve, safe_resolve
 from skillsaw.utils import read_yaml
@@ -127,6 +128,7 @@ class RepositoryScan:
     promptfoo_eval_files: Dict[Path, Tuple[Path, ...]]
     generator_config_files: Tuple[Path, ...] = ()
     openclaw_manifest_files: Tuple[Path, ...] = ()
+    mcp_snapshot_files: Tuple[Path, ...] = ()
     walk_errors: Tuple[OSError, ...] = ()
 
 
@@ -147,6 +149,7 @@ def scan_repository(root: Path, root_names: Iterable[str]) -> RepositoryScan:
     mcp_registry_files: List[Path] = []
     package_json_files: List[Path] = []
     openclaw_manifests: List[Path] = []
+    mcp_snapshots: List[Path] = []
     generator_configs: List[Path] = []
     skills_locks: List[Path] = []
     promptfoo_named: List[Path] = []
@@ -186,6 +189,8 @@ def scan_repository(root: Path, root_names: Iterable[str]) -> RepositoryScan:
                     evals_dir = root.joinpath(*relative_parts[: index + 1])
                     promptfoo_evals.setdefault(evals_dir, []).append(path)
         found.update(here / name for name in filenames if name.endswith(".instructions.md"))
+        if MCP_SNAPSHOT_FILENAME in filenames:
+            mcp_snapshots.append(here / MCP_SNAPSHOT_FILENAME)
         if not vendored:
             if "AGENTS.override.md" in filenames:
                 found.add(here / "AGENTS.override.md")
@@ -215,6 +220,7 @@ def scan_repository(root: Path, root_names: Iterable[str]) -> RepositoryScan:
     return RepositoryScan(
         generator_config_files=tuple(sorted(generator_configs)),
         openclaw_manifest_files=tuple(sorted(openclaw_manifests)),
+        mcp_snapshot_files=tuple(sorted(mcp_snapshots)),
         walk_errors=tuple(walk_errors),
         instruction_files=tuple(sorted(found)),
         tool_dirs={name: tuple(sorted(paths)) for name, paths in tool_dirs.items()},

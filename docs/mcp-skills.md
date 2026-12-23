@@ -47,7 +47,8 @@ job holds unrelated credentials, unset them or run under a minimal environment
 (for example `env -i PATH="$PATH" skillsaw ...`). In CI, lint a committed
 `skillsaw pull` directory instead.
 
-When you lint a live server or a pulled snapshot at its root, security
+When you lint a live server or any pulled snapshot — whether at the snapshot
+root, a subdirectory inside it, or from an enclosing repository — security
 rules ignore inline `skillsaw-disable` comments in the served files.
 This includes resources listed in the snapshot even if the pull failed
 before it saved `SKILL.md`. Your rule configuration still applies.
@@ -109,7 +110,12 @@ skillsaw sends credentials it is given; it does not run an OAuth login.
   `--mcp-server "npx -y mcp-remote https://mcp.example.com/mcp"`, which opens a
   browser the first time.
 - **CI:** an interactive login cannot run there. Run `skillsaw pull` where you
-  can log in, commit its directory, and lint that in CI like any other.
+  can log in, commit its directory, and lint the snapshot directory directly
+  in CI (for example `skillsaw lint mcp-skills/`) so snapshot-driven discovery
+  includes nested, dot-prefixed, and `templates` or `node_modules` served
+  skills without default excludes. Security rules also ignore inline
+  `skillsaw-disable` comments in committed snapshot files when linting the
+  enclosing repository.
 
 skillsaw strips credentials from connection metadata and scrubs sent secrets
 from error messages before writing the snapshot: it records the server's scheme,
