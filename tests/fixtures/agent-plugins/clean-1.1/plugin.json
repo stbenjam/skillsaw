@@ -1,9 +1,9 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.1.0/plugin.schema.json",
-  "name": "acme.release-tools-draft",
+  "name": "acme.release-tools-hooks",
   "displayName": "Release Tools",
   "version": "1.5.0-beta.1",
-  "description": "Review release evidence with the Agent Plugins 1.1.0 draft.",
+  "description": "Review release evidence with the Agent Plugins 1.1.0 hooks.",
   "author": {
     "name": "Acme Release Engineering",
     "email": "release-eng@example.com",
@@ -12,6 +12,8 @@
   "homepage": "https://example.com/plugins/release-tools",
   "repository": "https://example.com/source/release-tools",
   "license": "Apache-2.0",
+  "privacyPolicyUrl": "https://example.com/privacy",
+  "termsOfServiceUrl": "https://example.com/terms",
   "keywords": ["release", "audit"],
   "extensions": {
     "com.example.release": {

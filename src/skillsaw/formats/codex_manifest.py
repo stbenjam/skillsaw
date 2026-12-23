@@ -31,8 +31,8 @@ from skillsaw.utils import read_json
 
 OPENAI_EXTENSION = "com.openai"
 OPENAI_OVERLAY_FIELDS = ("apps", "hooks", "interface")
-# Codex 0.154.0's utils/plugins/src/plugin_namespace.rs recognizes 1.0.0
-# only. Skillsaw also bundles the 1.1.0 draft for other portable readers;
+# Codex 0.180.0's utils/plugins/src/plugin_namespace.rs recognizes 1.0.0
+# only. Skillsaw also bundles 1.1.0 for other portable readers;
 # that does not make it a schema this released host can load.
 CODEX_PORTABLE_SCHEMA_VERSIONS = ("1.0.0",)
 
