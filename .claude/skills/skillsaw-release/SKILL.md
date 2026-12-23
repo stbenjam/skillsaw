@@ -24,9 +24,9 @@ Before releasing, verify:
    date with `origin/main` and tags (`git pull origin main && git fetch --tags`).
 2. Verify the current `main` commit has a successful **push** run of the
    `Tests` workflow. Do not accept the reduced PR test run: pull requests run
-   Python 3.11 plus the 3.15 coverage job, while a `main` push must have passed
-   Python 3.11, 3.12, 3.13, 3.14, and 3.15. The workflow run must test the
-   exact `HEAD` being released:
+   Python 3.11 and 3.15 plus the 3.14 coverage job, while a `main` push must
+   have passed Python 3.11, 3.12, 3.13, 3.14, and 3.15. The workflow run must
+   test the exact `HEAD` being released:
 
    ```bash
    main_sha=$(git rev-parse HEAD)
