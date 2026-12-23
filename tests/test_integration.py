@@ -1321,6 +1321,32 @@ class TestAgentskills:
             (violation["rule_id"], violation["file_path"]) for violation in violations(result)
         ] == [("agentskill-name", relative)]
 
+    @pytest.mark.parametrize("also_command", [False, True])
+    def test_linked_skill_entrypoint_is_validated_once(self, tmp_path, also_command):
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        workflow = repo / ".agents/workflows/review.md"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text(
+            "---\nname: review\n---\n\nTry to handle errors gracefully if possible.\n"
+        )
+        if also_command:
+            command = repo / ".zcode/commands/review.md"
+            command.parent.mkdir(parents=True)
+            command.symlink_to(workflow)
+        for host in (".claude", ".codex"):
+            skill = repo / host / "skills/review/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.symlink_to(workflow)
+
+        result = run_lint(repo, "--rule", "agentskill-valid")
+        assert [(v["file_path"], v["message"]) for v in violations(result)] == [
+            (".claude/skills/review/SKILL.md", "Missing required 'description' field")
+        ]
+
+        prose = run_lint(repo, "--rule", "content-weak-language")
+        owner = ".zcode/commands/review.md" if also_command else ".claude/skills/review/SKILL.md"
+        assert {v["file_path"] for v in violations(prose)} == {owner}
+
     def test_clean_agentskills_passes(self, tmp_path):
         repo = copy_fixture("agentskills/clean", tmp_path)
         r = run_lint(repo)

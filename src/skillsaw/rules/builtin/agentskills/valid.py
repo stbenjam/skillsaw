@@ -141,6 +141,8 @@ class AgentSkillValidRule(Rule):
         for skill_node in context.lint_tree.find(SkillNode):
             blocks = skill_node.find(SkillBlock)
             if not blocks:
+                if skill_node.entrypoint_alias:
+                    continue
                 violations.append(
                     self.violation(
                         "SKILL.md not found",

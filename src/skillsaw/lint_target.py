@@ -452,6 +452,9 @@ class AntigravityPluginNode(LintTarget):
 class SkillNode(LintTarget):
     """A skill directory."""
 
+    # The same physical SKILL.md can be linked into several hosts.
+    entrypoint_alias: bool = False
+
     def tree_label(self) -> str:
         return f"{self.path.name}/ [skill]"
 
