@@ -108,6 +108,22 @@
       "official": [],
       "skillsaw": []
     },
+    "codex/manifest-fallback/plugins/broken": {
+      "official": [
+        ".claude-plugin/plugin.json: json"
+      ],
+      "skillsaw": [
+        "claude-plugin-json-valid"
+      ]
+    },
+    "codex/manifest-fallback/plugins/meeting-notes": {
+      "official": [],
+      "skillsaw": []
+    },
+    "codex/manifest-fallback/plugins/renamed": {
+      "official": [],
+      "skillsaw": []
+    },
     "codex/root-plugin-claude-marketplace": {
       "official": [],
       "skillsaw": []

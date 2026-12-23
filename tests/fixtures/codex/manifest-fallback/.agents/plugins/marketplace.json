@@ -2,10 +2,10 @@
   "name": "team-tools",
   "plugins": [
     {
-      "name": "claude-notes",
+      "name": "meeting-notes",
       "source": {
         "source": "local",
-        "path": "./plugins/claude-notes"
+        "path": "./plugins/meeting-notes"
       },
       "policy": {
         "installation": "AVAILABLE",
