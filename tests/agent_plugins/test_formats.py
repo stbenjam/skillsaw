@@ -27,7 +27,7 @@ def test_schema_id_rejects_an_unsupported_version():
         agent_plugin_schema_id("9.9.9", "plugin")
 
 
-def test_bundled_hooks_schema_is_the_draft():
+def test_bundled_hooks_schema_is_1_1_0():
     schema = load_agent_plugin_schema("hooks.schema.json", HOOKS_VERSION)
     assert schema["$id"] == "https://agent-plugins.org/schemas/1.1.0/hooks.schema.json"
 

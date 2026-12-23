@@ -811,7 +811,7 @@ class TestAgentPlugins:
         assert "agent-plugin-json-valid" not in rule_ids(r)
         assert "agent-plugin-mcp-valid" not in rule_ids(r)
 
-    def test_clean_1_1_draft_plugin_passes_end_to_end(self, tmp_path):
+    def test_clean_1_1_plugin_passes_end_to_end(self, tmp_path):
         repo = copy_fixture("agent-plugins/clean-1.1", tmp_path)
         r = run_lint(repo)
 

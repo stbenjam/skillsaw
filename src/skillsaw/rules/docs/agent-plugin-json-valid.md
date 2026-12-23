@@ -1,9 +1,8 @@
 An Agent Plugin is a self-contained package rooted at a directory with a
 canonical `plugin.json`. This rule validates the portable manifest and the
 fixed component locations defined by the
-[Agent Plugins 1.0.0 specification](https://agent-plugins.org/specification)
-and the
-[1.1.0 working draft](https://github.com/agentplugins/agent-plugins-spec/blob/6395e8906b30e2f333b792bfaa981d790993d56f/spec/1.1.0.md).
+Agent Plugins [1.0.0](https://github.com/agentplugins/agent-plugins-spec/blob/v1.0.0/spec/1.0.0.md)
+and [1.1.0](https://github.com/agentplugins/agent-plugins-spec/blob/v1.1.0/spec/1.1.0.md) specifications.
 
 ## What is checked
 
@@ -27,9 +26,10 @@ and the
   `SKILL.md` files are not discovered through this format.
 
 Top-level fields that the declared schema version does not define receive a
-warning and are ignored, such as `displayName` in a 1.0.0 manifest. The 1.1.0
-draft accepts a string `displayName` and rejects a non-object `extensions`
-field; 1.0.0 warns about and ignores one. Other manifest schema violations are
+warning and are ignored, such as `displayName` in a 1.0.0 manifest. 1.1.0
+accepts string `displayName`, `privacyPolicyUrl`, and `termsOfServiceUrl`
+fields and rejects a non-object `extensions` field; 1.0.0 warns about and
+ignores one. Other manifest schema violations are
 errors. A missing optional component location is valid.
 
 ## Detection and explicit linting
@@ -57,8 +57,10 @@ Start with the minimal portable manifest:
 }
 ```
 
-The example targets the published 1.0.0 release. Use the matching 1.1.0
-identifier when intentionally targeting that working draft.
+The example targets 1.0.0, which has the widest host support. Use the
+matching 1.1.0 identifier when the plugin ships portable hooks or needs the
+1.1.0 manifest fields, and check that each host you target loads 1.1.0: Codex
+0.180.0 loads 1.0.0 only.
 
 Keep portable skills under `skills/<skill-name>/SKILL.md`. Do not replace the
 fixed locations with manifest path fields. Resolve symlinks and other package
