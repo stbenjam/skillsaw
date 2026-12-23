@@ -57,8 +57,9 @@ def _targets(args) -> Tuple[List[ServerTarget], List[Tuple[str, str]]]:
         if supplied.name in (".vscode", ".cursor") and supplied.parent != supplied:
             base = supplied.parent
         for name, entry in servers.items():
+            unset: List[str] = []
             try:
-                targets.append(config_target(name, entry, base))
+                targets.append(config_target(name, entry, base, unset=unset))
             except SkipServerError as exc:
                 # Disabled entries and retired transports are benign skips.
                 if not getattr(args, "quiet", False):
@@ -71,6 +72,14 @@ def _targets(args) -> Tuple[List[ServerTarget], List[Tuple[str, str]]]:
                 # multi-server config: record them as problems while still
                 # fetching the remaining servers.
                 config_errors.append((name, str(exc)))
+            # An unset variable is often why an entry was refused.
+            if unset and not getattr(args, "quiet", False):
+                names = ", ".join(terminal_safe(var) for var in unset)
+                print(
+                    f"Warning: {terminal_safe(name)} references unset environment "
+                    f"variable(s): {names}",
+                    file=sys.stderr,
+                )
     if not targets and not config_errors:
         raise PullError(f"{args.mcp_config} lists no server skillsaw can fetch from")
     return targets, config_errors
@@ -117,6 +126,16 @@ def _fetch(args, out_dir: Path, kept: bool):
     try:
         require_mcp()
         targets, config_errors = _targets(args)
+        if not targets:
+            # Never replace an existing snapshot when the config has no usable
+            # server to fetch from.
+            print(f"\n{len(config_errors)} problem(s) with the servers:", file=sys.stderr)
+            for name, message in config_errors:
+                print(
+                    f"  {terminal_safe(name)}: {terminal_safe(message)}",
+                    file=sys.stderr,
+                )
+            sys.exit(1)
         prepare_output(out_dir)
         snapshot = pull(
             targets,

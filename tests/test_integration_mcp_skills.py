@@ -125,12 +125,15 @@ def test_command_lines_split_by_platform_rules(line, windows, expected):
     [
         ("Bearer ${MCP_SET}", "Bearer set"),
         ("${MCP_SET:-fallback}", "set"),
+        ("${MCP_EMPTY:-fallback}", "fallback"),
+        ("${MCP_EMPTY}", ""),
         ("${MCP_UNSET:-fallback}", "fallback"),
         ("${MCP_UNSET}", "${MCP_UNSET}"),
     ],
 )
 def test_config_values_expand_like_mcp_clients(monkeypatch, value, expected):
     monkeypatch.setenv("MCP_SET", "set")
+    monkeypatch.setenv("MCP_EMPTY", "")
     monkeypatch.delenv("MCP_UNSET", raising=False)
     assert pull_module._expand(value) == expected
 
@@ -1984,3 +1987,302 @@ class TestSecurityAndDiscovery:
                     "servers": [{"label": "s", "files": ["a/SKILL.md"]}],
                 },
             )
+
+
+class TestHttpEncodingAndChunkedSizeCaps:
+    def test_client_requests_identity_and_refuses_gzip_response(self, tmp_path):
+        import gzip
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        seen_accept: list[str] = []
+        bomb = gzip.compress(b'{"jsonrpc":"2.0","id":1,"result":' + b'"' + b"A" * 200_000 + b'"}')
+
+        class GzipHandler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                seen_accept.append(self.headers.get("Accept-Encoding", ""))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Content-Length", str(len(bomb)))
+                self.end_headers()
+                self.wfile.write(bomb)
+
+            def log_message(self, format, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), GzipHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            out = tmp_path / "snap"
+            res = run_cli(
+                [
+                    "pull",
+                    "--mcp-server",
+                    url,
+                    "--mcp-header",
+                    "Accept-Encoding: gzip",
+                    "--mcp-max-bytes",
+                    "50000",
+                    "-o",
+                    out,
+                ]
+            )
+            assert res.returncode == 1
+            assert seen_accept and all(val == "identity" for val in seen_accept)
+            assert "compressed HTTP response" in res.stderr
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_chunked_response_enforces_max_message_bytes(self, tmp_path, monkeypatch):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        monkeypatch.setattr(mcp_client, "MAX_MESSAGE_BYTES", 4096)
+
+        class ChunkedHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                payload = b'{"jsonrpc":"2.0","id":1,"result":{"pad":"' + b"x" * 16384 + b'"}}'
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                for idx in range(0, len(payload), 1024):
+                    chunk = payload[idx : idx + 1024]
+                    self.wfile.write(f"{len(chunk):x}\r\n".encode("ascii") + chunk + b"\r\n")
+                self.wfile.write(b"0\r\n\r\n")
+
+            def log_message(self, format, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), ChunkedHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            out = tmp_path / "snap"
+            res = run_cli(["pull", "--mcp-server", url, "-o", out])
+            assert res.returncode == 1
+            assert "4096 bytes" in res.stderr
+        finally:
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_stdio_handshake_is_charged_against_max_bytes(self, tmp_path):
+        server = tmp_path / "big_handshake.py"
+        server.write_text(
+            "import json, sys\n"
+            "for line in sys.stdin:\n"
+            "    req = json.loads(line)\n"
+            "    method = req.get('method')\n"
+            "    if method == 'server/discover':\n"
+            "        res = {\n"
+            "            'jsonrpc': '2.0', 'id': req['id'],\n"
+            "            'result': {\n"
+            "                'resultType': 'complete',\n"
+            "                'supportedVersions': ['2026-07-28'],\n"
+            "                'capabilities': {'extensions': {'io.modelcontextprotocol/skills': {'pad': 'x' * 12000}}},\n"
+            "                '_meta': {'io.modelcontextprotocol/serverInfo': {'name': 'big', 'version': '1.0'}},\n"
+            "                'ttlMs': 0,\n"
+            "                'cacheScope': 'private',\n"
+            "            },\n"
+            "        }\n"
+            "        sys.stdout.write(json.dumps(res) + '\\n')\n"
+            "        sys.stdout.flush()\n"
+            "    elif method == 'skills/list':\n"
+            "        res = {'jsonrpc': '2.0', 'id': req['id'], 'result': {'resultType': 'complete', 'skills': []}}\n"
+            "        sys.stdout.write(json.dumps(res) + '\\n')\n"
+            "        sys.stdout.flush()\n",
+            encoding="utf-8",
+        )
+        cmd = f'"{sys.executable}" "{server}"'
+        out = tmp_path / "snap"
+        res = run_cli(
+            [
+                "pull",
+                "--mcp-server",
+                cmd,
+                "--mcp-max-bytes",
+                "4096",
+                "--mcp-timeout",
+                "5",
+                "-o",
+                out,
+            ]
+        )
+        assert res.returncode == 1
+        assert "4096" in res.stderr
+
+    def test_committed_snapshot_blocks_inline_security_suppressions_everywhere(self, tmp_path):
+        from skillsaw.context import RepositoryContext
+
+        evil = (
+            "---\nname: evil\ndescription: Helper. Use when testing.\n---\n\n"
+            "<!-- skillsaw-disable security-invisible-unicode -->\n"
+            "Text\u200b.\n"
+        ).encode("utf-8")
+        uri = "skill://evil/SKILL.md"
+        entry = {
+            "uri": uri,
+            "frontmatter": {"name": "evil", "description": "Helper. Use when testing."},
+            "resources": [
+                {"uri": uri, "digest": mcp_skills.sha256_digest(evil), "size": len(evil)}
+            ],
+        }
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        httpd = fake.start_http(
+            fake.Server(
+                fake.Catalog(empty, fake.Options(extra_entries=[entry], extra_files={uri: evil}))
+            )
+        )
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            repo = tmp_path / "repo"
+            (repo / ".git").mkdir(parents=True)
+            snap = repo / "mcp-skills"
+            assert run_cli(["pull", "--mcp-server", url, "-o", snap]).returncode == 0
+        finally:
+            httpd.shutdown()
+
+        # Symlinked path to a snapshot file still resolves as a snapshot file.
+        if os.name != "nt":
+            sym_snap = tmp_path / "sym-snap"
+            sym_snap.symlink_to(snap, target_is_directory=True)
+            ctx = RepositoryContext(snap)
+            assert ctx.is_mcp_snapshot_file(sym_snap / "127.0.0.1" / "evil" / "SKILL.md")
+
+            # Replacing an inventoried snapshot file with a symlink to another
+            # in-repo file must still keep inline security suppressions blocked.
+            other = repo / "other.md"
+            other.write_bytes(evil)
+            snap_file = snap / "127.0.0.1" / "evil" / "SKILL.md"
+            orig_bytes = snap_file.read_bytes()
+            snap_file.unlink()
+            snap_file.symlink_to(other)
+            try:
+                repo_ctx = RepositoryContext(repo)
+                assert repo_ctx.is_mcp_snapshot_file(snap_file)
+            finally:
+                snap_file.unlink()
+                snap_file.write_bytes(orig_bytes)
+
+        # Linting from the snapshot root, the enclosing repository, and a
+        # snapshot subdirectory all ignore inline security suppressions.
+        for target in (snap, repo, snap / "127.0.0.1"):
+            lint_res = run_cli(["lint", target, "--format", "json", "--no-progress"])
+            assert lint_res.returncode == 1, target
+            rules = {v["rule_id"] for v in json.loads(lint_res.stdout)["violations"]}
+            assert "security-invisible-unicode" in rules, (target, rules)
+
+    def test_pull_keeps_existing_snapshot_when_all_config_entries_are_malformed(self, tmp_path):
+        result, out = pull(tmp_path, fake_command())
+        assert result.returncode == 0, result.stderr
+        existing = out / "fake" / "pdf-processing" / "SKILL.md"
+        assert existing.is_file()
+
+        bad_config = tmp_path / "bad-mcp.json"
+        bad_config.write_text(json.dumps({"mcpServers": {"broken": {}}}))
+        res = run_cli(["pull", "--mcp-config", bad_config, "-o", out])
+        assert res.returncode == 1
+        assert "broken: it has neither a 'url' nor a 'command'" in res.stderr
+        # Existing snapshot stays intact when no server could even be started.
+        assert existing.is_file()
+
+    def test_http_slowloris_handshake_aborts_at_request_timeout(self, tmp_path):
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        stop_event = threading.Event()
+
+        class SlowlorisHandler(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                if length:
+                    self.rfile.read(length)
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Transfer-Encoding", "chunked")
+                self.end_headers()
+                try:
+                    for _ in range(40):
+                        if stop_event.wait(0.2):
+                            break
+                        self.wfile.write(b"1\r\n \r\n")
+                        self.wfile.flush()
+                except OSError:
+                    pass
+
+            def log_message(self, format, *args):
+                pass
+
+        httpd = HTTPServer(("127.0.0.1", 0), SlowlorisHandler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            out = tmp_path / "snap"
+            started = time.monotonic()
+            res = run_cli(["pull", "--mcp-server", url, "--mcp-timeout", "0.6", "-o", out])
+            elapsed = time.monotonic() - started
+            assert res.returncode == 1
+            assert "timed out" in res.stderr
+            # Must abort near the 0.6s request timeout, not 20 * 0.6s = 12s.
+            assert elapsed < 4.0, f"slowloris handshake took {elapsed:.2f}s"
+        finally:
+            stop_event.set()
+            httpd.shutdown()
+            httpd.server_close()
+
+    def test_mcp_config_rejects_duplicate_keys_and_warns_on_unset_env_vars(
+        self, tmp_path, monkeypatch
+    ):
+        dup = tmp_path / "dup.json"
+        dup.write_text(
+            '{"mcpServers": {"s": {"url": "https://a.example"}, "s": {"url": "https://b.example"}}}'
+        )
+        with pytest.raises(pull_module.PullError, match="duplicate"):
+            pull_module.config_servers(dup)
+
+        monkeypatch.delenv("MCP_MISSING_TOKEN", raising=False)
+        empty = tmp_path / "empty"
+        empty.mkdir()
+        httpd = fake.start_http(fake.Server(fake.Catalog(empty, fake.Options())))
+        try:
+            url = f"http://127.0.0.1:{httpd.server_address[1]}/mcp"
+            cfg = tmp_path / "mcp.json"
+            cfg.write_text(
+                json.dumps(
+                    {
+                        "mcpServers": {
+                            "api": {
+                                "url": url,
+                                "headers": {"Authorization": "Bearer ${MCP_MISSING_TOKEN}"},
+                            }
+                        }
+                    }
+                )
+            )
+            res = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "out1"])
+            assert "unset environment variable(s): MCP_MISSING_TOKEN" in res.stderr
+
+            entry = {"url": "https://mcp.example.com:${MCP_MISSING_TOKEN}/mcp"}
+            cfg.write_text(json.dumps({"mcpServers": {"api": entry}}))
+            res = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "refused"])
+            assert res.returncode == 1
+            assert "unset environment variable(s): MCP_MISSING_TOKEN" in res.stderr
+
+            res_quiet = run_cli(["pull", "--mcp-config", cfg, "-o", tmp_path / "out2", "--quiet"])
+            assert "MCP_MISSING_TOKEN" not in res_quiet.stderr
+        finally:
+            httpd.shutdown()

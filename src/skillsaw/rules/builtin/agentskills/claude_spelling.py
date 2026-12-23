@@ -38,6 +38,8 @@ def _restates_default(field: str, value: Any) -> bool:
     default = _FIELDS[field]
     if default is None:
         return False
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return True
     # Claude Code also accepts 1/0 and the usual words for a boolean.
     spellings = {"true", "1", "yes", "on"} if default else {"false", "0", "no", "off"}
     return str(value).strip().lower() in spellings
@@ -79,11 +81,16 @@ class ClaudeFrontmatterSpellingRule(Rule):
 
         Stricter than ``provenance_scope``, which keeps unclaimed content:
         an unclaimed skill may belong to a host that reads another spelling.
+        Check the resolved path too so ``.agents/skills/* -> .claude/skills/*``
+        symlinks still validate their Claude-owned target.
         """
-        owner = skill.parent.parent
-        return skill.parent.name == "skills" and (
-            owner.name == ".claude" or context.provenance(owner).claude
-        )
+        for candidate in (skill, context.resolve_path(skill)):
+            if candidate is None or candidate.parent.name != "skills":
+                continue
+            owner = candidate.parent.parent
+            if owner.name == ".claude" or context.provenance(owner).claude:
+                return True
+        return False
 
     def _check_block(self, block: Any) -> List[RuleViolation]:
         frontmatter = {entry.name: entry.value for entry in block.find(FrontmatterField)}

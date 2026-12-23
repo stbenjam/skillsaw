@@ -31,8 +31,8 @@ CONVENTIONAL_SKILL_DIRS = (
     ".agents/skills",  # portable — Cursor, Cline, Copilot, Codex, Claude Code
     ".apm/skills",
     ".claude/skills",
-    ".github/skills",  # Copilot
     ".cursor/skills",  # Cursor
+    ".github/skills",  # Copilot
     ".clinerules/skills",  # Cline — first in its own resolution order
     ".cline/skills",  # Cline
     ".qwen/skills",  # Qwen Code

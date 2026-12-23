@@ -24,7 +24,7 @@ python3 -c "import json,urllib.request; print(json.load(urllib.request.urlopen('
 If PyPI is unreachable:
 
 ```console
-git ls-remote --tags https://github.com/stbenjam/skillsaw.git 'v*' | sort -t/ -k3 -V | tail -1
+git ls-remote --tags https://github.com/stbenjam/skillsaw.git 'v[0-9]*' | sort -t/ -k3 -V | tail -1
 ```
 
 Strip the leading `v` from the tag for the `{latest}` version number.

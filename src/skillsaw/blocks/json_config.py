@@ -912,6 +912,9 @@ class CursorHooksBlock(HooksBlock):
 
     category: str = "hooks"
     strict_json: ClassVar[bool] = True
+    #: Duplicate keys must not hide a command from ``hooks-dangerous`` or
+    #: ``hooks-prohibited`` (matching ``CursorPluginHooksBlock``).
+    duplicate_keys_fatal: ClassVar[bool] = False
 
     def tree_label(self) -> str:
         return "hooks.json (cursor hooks)"
@@ -941,10 +944,12 @@ class CursorHooksBlock(HooksBlock):
                 # nested parser is shape-agnostic; ``cursor-hooks-valid``
                 # still judges the format on its own terms.
                 if isinstance(entry.get("hooks"), list):
-                    nested = HookEventConfig.from_dict(entry)
+                    nested = HookEventConfig.from_dict(entry, default_type="command")
+                    for handler in nested.handlers:
+                        if not handler.type:
+                            handler.type = "command"
                     if nested.handlers:
                         configs.append(nested)
-                    continue
                 # ``type`` is optional and defaults to a command hook. Set it
                 # explicitly either way: the shared security rules skip any
                 # handler whose type is not "command", so leaving it empty

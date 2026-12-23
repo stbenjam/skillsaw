@@ -1383,6 +1383,60 @@ class TestAgentskills:
         owner = ".zcode/commands/review.md" if also_command else ".claude/skills/review/SKILL.md"
         assert {v["file_path"] for v in violations(prose)} == {owner}
 
+    @pytest.mark.parametrize(
+        "hosts, expected_owner",
+        [
+            ((".cursor", ".codex"), ".cursor/skills/review/SKILL.md"),
+            ((".cursor", ".github", ".codex"), ".cursor/skills/review/SKILL.md"),
+            ((".claude", ".augment"), ".claude/skills/review/SKILL.md"),
+        ],
+    )
+    def test_file_level_skill_symlinks_preserve_established_host_precedence(
+        self, tmp_path, hosts, expected_owner
+    ):
+        repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)
+        workflow = repo / ".agents/workflows/review.md"
+        workflow.parent.mkdir(parents=True)
+        workflow.write_text("---\nname: review\n---\n\nBody.\n")
+        for host in hosts:
+            skill = repo / host / "skills/review/SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.symlink_to(workflow)
+
+        result = run_lint(repo, "--rule", "agentskill-valid")
+        assert [(v["file_path"], v["message"]) for v in violations(result)] == [
+            (expected_owner, "Missing required 'description' field")
+        ]
+
+    def test_symlinked_command_to_real_skill_keeps_real_file_for_autofix(self, tmp_path):
+        repo = tmp_path / "repo"
+        skill = repo / ".claude/skills/foo/SKILL.md"
+        skill.parent.mkdir(parents=True)
+        skill.write_text(
+            "---\nname: foo\ndescription: Run foo. Use when running foo.\n---\n\n"
+            "```bash\necho hello\n",
+            encoding="utf-8",
+        )
+        command = repo / ".claude/commands/foo.md"
+        command.parent.mkdir(parents=True)
+        command.symlink_to(Path("../skills/foo/SKILL.md"))
+        # A second symlinked skill alias must not duplicate the kept real file.
+        codex_alias = repo / ".codex/skills/foo/SKILL.md"
+        codex_alias.parent.mkdir(parents=True)
+        codex_alias.symlink_to(Path("../../../.claude/skills/foo/SKILL.md"))
+
+        result = run_lint(repo, "--rule", "content-unclosed-fence")
+        found = violations(result)
+        assert [v["file_path"] for v in found] == [".claude/skills/foo/SKILL.md"]
+        assert found[0]["fixable"] is True
+
+        fixed = run_cli(["fix", str(repo), "--rule", "content-unclosed-fence", "--suggest"])
+        assert fixed.returncode == 0, fixed.stdout + fixed.stderr
+        assert violations(run_lint(repo, "--rule", "content-unclosed-fence")) == []
+        content = skill.read_bytes()
+        run_cli(["fix", str(repo), "--rule", "content-unclosed-fence", "--suggest"])
+        assert skill.read_bytes() == content
+
     @pytest.mark.parametrize("package, host", [("", ".gemini"), ("services/web", ".codex")])
     def test_new_tool_links_keep_the_original_skill_path(self, tmp_path, package, host):
         repo = copy_fixture("agentskills/native-tool-dirs", tmp_path)

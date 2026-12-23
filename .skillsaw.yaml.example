@@ -7,7 +7,7 @@ rules:
 
   # Portable hooks.json must declare supported events and valid command handlers
   agent-plugin-hooks-valid:
-    enabled: false
+    enabled: auto
     severity: error
 
   # Agent Plugins plugin.json and skills location must conform to a supported schema

@@ -19,6 +19,9 @@ class AgentPluginHooksBlock(HooksBlock):
     """
 
     strict_json: ClassVar[bool] = True
+    #: Duplicate keys must not hide a hook command from the security scanners;
+    #: ``agent-plugin-hooks-valid`` rejects duplicate keys on its own.
+    duplicate_keys_fatal: ClassVar[bool] = False
     #: Only top-level ``command`` entries are portable handlers, so a Codex
     #: plugin declaring the same file still needs its nested reading.
     distinct_dialect: ClassVar[bool] = True

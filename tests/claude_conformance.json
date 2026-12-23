@@ -8,10 +8,11 @@
     "agent-plugins/hooks-shared-codex": {
       "official": [],
       "skillsaw": [
+        "agent-plugin-hooks-valid",
         "codex-hooks-valid",
         "hooks-dangerous"
       ],
-      "note": "skillsaw-only: the errors are in a nested Codex plugin's hooks file (a refused `$schema` key and a `curl | sh` handler), which the Claude validator does not read."
+      "note": "skillsaw-only: the errors are in an Agent Plugins 1.1.0 / nested Codex plugin's hooks file (an extra `hooks` handler key, a refused `$schema` key, and a `curl | sh` handler), which the Claude validator does not read."
     },
     "agent-plugins/missing-portable": {
       "official": [],

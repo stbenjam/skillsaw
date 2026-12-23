@@ -343,7 +343,7 @@ def discover_skills(
             if boundary is None:
                 boundary = claim_boundary(parent)
         try:
-            for item in parent.iterdir():
+            for item in sorted(parent.iterdir()):
                 if should_skip(item) or is_excluded(item):
                     continue
                 resolved = safe_resolve(item)

@@ -277,14 +277,52 @@ def _build_http_client(
     transport_base: Any = httpx2.AsyncBaseTransport
 
     class _CountedStream(byte_stream_base):
-        def __init__(self, inner: Any):
+        def __init__(
+            self,
+            inner: Any,
+            *,
+            deadline: Optional[float] = None,
+            max_response_bytes: Optional[int] = None,
+        ):
             self._inner = inner
+            self._received = 0
+            self._deadline = deadline
+            self._max_response_bytes = max_response_bytes
 
         async def __aiter__(self):
+            ait = self._inner.__aiter__()
             try:
-                async for chunk in self._inner:
+                while True:
+                    if self._deadline is not None:
+                        remaining = self._deadline - time.monotonic()
+                        if remaining <= 0:
+                            err = McpTimeoutError(
+                                f"timed out after {timeout:g}s waiting for {current_method[0]}"
+                            )
+                            raise budget.fail(err)
+                        try:
+                            with anyio.fail_after(remaining):
+                                chunk = await ait.__anext__()
+                        except TimeoutError as exc:
+                            err = McpTimeoutError(
+                                f"timed out after {timeout:g}s waiting for {current_method[0]}"
+                            )
+                            raise budget.fail(err) from exc
+                    else:
+                        chunk = await ait.__anext__()
+                    self._received += len(chunk)
+                    if (
+                        self._max_response_bytes is not None
+                        and self._received > self._max_response_bytes
+                    ):
+                        raise McpSizeError(
+                            f"the response to {current_method[0]} exceeded "
+                            f"{self._max_response_bytes} bytes"
+                        )
                     budget.charge(len(chunk))
                     yield chunk
+            except StopAsyncIteration:
+                return
             except McpError:
                 await self._inner.aclose()
                 raise
@@ -347,6 +385,18 @@ def _build_http_client(
                         )
                     )
 
+                raw_encoding = (response.headers.get("content-encoding") or "").strip().lower()
+                if raw_encoding and any(
+                    token.strip() not in ("", "identity") for token in raw_encoding.split(",")
+                ):
+                    await response.aclose()
+                    raise budget.fail(
+                        McpError(
+                            f"compressed HTTP response ({safe_display(raw_encoding)}) refused; "
+                            "server ignored Accept-Encoding: identity"
+                        )
+                    )
+
                 raw_len = response.headers.get("content-length")
                 declared: Optional[int] = None
                 if raw_len and raw_len.strip().isascii() and raw_len.strip().isdigit():
@@ -378,7 +428,11 @@ def _build_http_client(
                 return httpx2.Response(
                     status_code=status,
                     headers=response.headers,
-                    stream=_CountedStream(response.stream),
+                    stream=_CountedStream(
+                        response.stream,
+                        deadline=deadline if is_post else None,
+                        max_response_bytes=MAX_MESSAGE_BYTES if is_post else None,
+                    ),
                     extensions=response.extensions,
                 )
 
@@ -387,9 +441,11 @@ def _build_http_client(
 
     parts = urlsplit(url)
     direct = parts.scheme == "http" and is_loopback_host(parts.hostname or "")
+    request_headers = {k: v for k, v in headers.items() if k.lower() != "accept-encoding"}
+    request_headers["Accept-Encoding"] = "identity"
     try:
         client = httpx2.AsyncClient(
-            headers=dict(headers),
+            headers=request_headers,
             timeout=httpx2.Timeout(timeout),
             max_redirects=0,
             trust_env=not direct,
@@ -496,6 +552,23 @@ def _server_info_from_session(session: Any) -> ServerInfo:
         capabilities=caps,
         server_info=info_dict,
     )
+
+
+def _stdio_handshake_bytes(session: Any, info: ServerInfo) -> int:
+    """Serialized size of the stdio discovery/initialize response for budgeting."""
+    for attr in ("discover_result", "initialize_result"):
+        obj = getattr(session, attr, None)
+        if obj is not None and hasattr(obj, "model_dump"):
+            dumped = obj.model_dump(by_alias=True, exclude_none=True)
+            return len(
+                json.dumps(dumped, ensure_ascii=False, default=str).encode("utf-8", "replace")
+            )
+    summary = {
+        "protocolVersion": info.protocol_version,
+        "capabilities": info.capabilities,
+        "serverInfo": info.server_info,
+    }
+    return len(json.dumps(summary, ensure_ascii=False).encode("utf-8", "replace"))
 
 
 class McpSession:
@@ -733,6 +806,8 @@ async def open_mcp_session(
         if budget.fatal_error is not None:
             raise budget.fatal_error
         info = _server_info_from_session(sdk_session)
+        if kind == "stdio":
+            budget.charge(_stdio_handshake_bytes(sdk_session, info))
         session = McpSession(
             sdk=sdk,
             session=sdk_session,

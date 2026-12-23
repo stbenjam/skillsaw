@@ -7,15 +7,14 @@ Portable hooks.json must declare supported events and valid command handlers
 
 | | |
 |---|---|
-| **Severity** | error (disabled) |
+| **Severity** | error (auto) |
 | **Autofix** | - |
 | **Since** | v0.23.0 |
 | **Repo Types** | agent-plugin, codex-marketplace, codex-plugin |
 | **Category** | [Agent Plugins](agent-plugins.md) |
 
 Agent Plugins 1.1.0 defines an optional `hooks.json` at the plugin root.
-Enable this check with `--rule agent-plugin-hooks-valid` or in
-the repository configuration. It checks the file against the locally bundled
+It checks the file against the locally bundled
 [1.1.0 specification](https://github.com/agentplugins/agent-plugins-spec/blob/v1.1.0/spec/1.1.0.md#73-hooks).
 The file is inspected only when `plugin.json` declares the 1.1.0 manifest
 schema; a 1.0.0 package's `hooks.json` is not part of that format and is
@@ -59,7 +58,7 @@ Keep the command and its arguments in separate fields.
 ```yaml
 rules:
   agent-plugin-hooks-valid:
-    enabled: false  # true | false | auto
+    enabled: auto  # true | false | auto
     severity: error
 ```
 

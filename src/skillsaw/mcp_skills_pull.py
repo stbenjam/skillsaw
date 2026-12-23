@@ -100,7 +100,12 @@ class ServerTarget:
         return Path(self.command[0]).name if self.command else "stdio"
 
 
-def _expand(value: str, *, workspace: Optional[Path] = None) -> str:
+def _expand(
+    value: str,
+    *,
+    workspace: Optional[Path] = None,
+    unset: Optional[List[str]] = None,
+) -> str:
     """Expand ``${VAR}``, ``${VAR:-default}``, VS Code ``${env:VAR}``, and workspace variables."""
     if _UNSUPPORTED_PLACEHOLDER.search(value):
         raise PullError(
@@ -115,9 +120,16 @@ def _expand(value: str, *, workspace: Optional[Path] = None) -> str:
                 return str(workspace)
             if name == "workspaceFolderBasename":
                 return workspace.name
-        if name in os.environ:
-            return os.environ[name]
-        return default if default is not None else raw_match
+        env_val = os.environ.get(name)
+        if env_val is not None:
+            if env_val != "" or default is None:
+                return env_val
+            return default
+        if default is not None:
+            return default
+        if unset is not None and name not in unset:
+            unset.append(name)
+        return raw_match
 
     return _ENV_REF.sub(substitute, value)
 
@@ -249,7 +261,7 @@ def config_servers(config_path: Path) -> Dict[str, Any]:
     configs are JSONC. Entries are returned whatever their shape, so one
     that is not an object is reported, not dropped.
     """
-    data, error = read_jsonc(config_path, allow_duplicate_keys=True)
+    data, error = read_jsonc(config_path, allow_duplicate_keys=False)
     if error is not None:
         raise PullError(f"cannot read {config_path}: {error}")
     if not isinstance(data, Mapping):
@@ -285,7 +297,9 @@ def _looks_like_server(entry: Any) -> bool:
 _HTTP_TYPES = frozenset({"http", "streamable-http", "streamable_http", "streamablehttp"})
 
 
-def config_target(name: str, entry: Any, cwd: Path) -> ServerTarget:
+def config_target(
+    name: str, entry: Any, cwd: Path, *, unset: Optional[List[str]] = None
+) -> ServerTarget:
     """A target for one server entry of an MCP client config."""
     if not isinstance(entry, Mapping):
         raise PullError("it is not an object")
@@ -322,8 +336,10 @@ def config_target(name: str, entry: Any, cwd: Path) -> ServerTarget:
             raise PullError("its 'headers' is not an object")
         if not all(isinstance(v, str) for v in raw_headers.values()):
             raise PullError("its 'headers' holds a value that is not a string")
-        expanded = {str(k): _expand(v, workspace=workspace) for k, v in raw_headers.items()}
-        target = url_target(_expand(url, workspace=workspace), expanded)
+        expanded = {
+            str(k): _expand(v, workspace=workspace, unset=unset) for k, v in raw_headers.items()
+        }
+        target = url_target(_expand(url, workspace=workspace, unset=unset), expanded)
         target.label = label
         return target
 

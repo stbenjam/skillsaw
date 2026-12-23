@@ -13,8 +13,9 @@ compiled copy, `.claude/settings*.json`, **skill and agent frontmatter**
 (the `hooks:` YAML key, same schema as settings hooks),
 `<repo>/.codex/hooks.json` and any package's `.codex/hooks.json`, the
 `[hooks]` tables of a `.codex/config.toml`,
-`.muse/hooks.json`, Grok Build's `.grok/hooks/*.json`, Cursor's
-`.cursor/hooks.json`, Google Antigravity's `hooks.json` in a
+`.muse/hooks.json`, Grok Build's `.grok/hooks/*.json`, GitHub Copilot's
+`.github/hooks/*.json`, Cursor's `.cursor/hooks.json`, Google Antigravity's
+`hooks.json` in a
 customization root (`.agents/`, `.agent/`, `_agents/`, `_agent/`) or in one
 of its plugins, and an Agent Plugins 1.1.0 package's root `hooks.json`.
 This rule scans every one of them — a `curl | sh` hook hidden in SKILL.md

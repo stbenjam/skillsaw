@@ -16,7 +16,7 @@ from skillsaw.paths import Resolver
 from skillsaw.repository_types import PORTABLE_COMPONENT_REPO_TYPES
 from skillsaw.rule import Rule, RuleViolation, Severity
 
-from ._helpers import schema_error_summary, stable_key
+from ._helpers import schema_error_summary, stable_key, strict_json
 
 
 @lru_cache(maxsize=1)
@@ -33,7 +33,6 @@ class AgentPluginHooksValidRule(Rule):
     """Validate the optional hooks component in an Agent Plugins 1.1.0 package."""
 
     since = "0.23.0"
-    default_enabled = False
     repo_types = PORTABLE_COMPONENT_REPO_TYPES
 
     @property
@@ -78,11 +77,11 @@ class AgentPluginHooksValidRule(Rule):
     def _problems(
         block: AgentPluginHooksBlock, owners: List[Tuple[Path, Path]], resolve: Resolver
     ) -> Iterator[Tuple[str, str]]:
-        if block.parse_error:
-            yield "hooks:json", f"Invalid JSON: {safe_display(block.parse_error)}"
+        data, error = strict_json(block.path)
+        if error:
+            yield "hooks:json", f"Invalid JSON: {safe_display(error)}"
             return
-        data = block.raw_data
-        if data is None:
+        if not isinstance(data, dict):
             yield "hooks:document", "hooks.json must contain a JSON object"
             return
         document, event_names, handler_validator = _validators()
