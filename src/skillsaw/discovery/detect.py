@@ -533,6 +533,7 @@ def tool_types(
 
     # Already contained and excluded by the shared source discovery helper.
     found: Set[str] = set(generator_types)
+    resolved_root = resolve(root)
     checks = (
         ("goose", tool_marker("goose")),
         ("pi", tool_marker("pi")),
@@ -541,7 +542,14 @@ def tool_types(
             "copilot",
             tool_marker("copilot")
             or any(path.name.endswith(".instructions.md") for path in files)
-            or any(not is_excluded(path) for path in copilot_hook_files(root)),
+            or (
+                resolved_root is not None
+                and any(
+                    not is_excluded(path)
+                    and contained_resolve(path, resolved_root, resolve=resolve) is not None
+                    for path in copilot_hook_files(root)
+                )
+            ),
         ),
         ("cline", cline_marker()),
         ("devin", devin_marker()),

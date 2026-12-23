@@ -201,3 +201,16 @@ def test_file_shared_with_cursor_keeps_its_copilot_reading(tmp_path):
     (tmp_path / ".cursor").mkdir()
     (tmp_path / ".cursor" / "hooks.json").symlink_to(shared)
     assert findings(lint(tmp_path, "--rule", "hooks-dangerous"), "hooks-dangerous")
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Requires ordinary POSIX symlinks")
+def test_escaping_symlink_in_copilot_hooks_does_not_mark_repo_as_copilot(tmp_path):
+    outside = tmp_path / "outside.json"
+    outside.write_text('{"version": 1, "hooks": {}}', encoding="utf-8")
+    repo = tmp_path / "repo"
+    hooks_dir = repo / ".github" / "hooks"
+    hooks_dir.mkdir(parents=True)
+    (hooks_dir / "escape.json").symlink_to(outside)
+
+    result = lint(repo)
+    assert "copilot" not in result["stats"]["repo_types"]
