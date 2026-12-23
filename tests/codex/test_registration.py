@@ -10,6 +10,7 @@ from skillsaw.rule import Severity
 from skillsaw.rules.builtin.codex import (
     CodexMarketplaceJsonValidRule,
     CodexMarketplaceRegistrationRule,
+    CodexPluginJsonValidRule,
 )
 
 from ._helpers import (
@@ -73,7 +74,6 @@ class TestMarketplaceRegistration:
                             "installation": "AVAILABLE",
                             "authentication": "ON_INSTALL",
                         },
-                        "category": "Productivity",
                     }
                 ],
             },
@@ -81,6 +81,19 @@ class TestMarketplaceRegistration:
         (repo / "plugins" / "hollow").mkdir(parents=True)
         violations = run_rule(CodexMarketplaceRegistrationRule, repo)
         assert any("has no usable .codex-plugin/plugin.json" in m for m in messages(violations))
+        assert run_rule(CodexPluginJsonValidRule, repo) == []
+
+    def test_manifests_codex_falls_back_to_are_accepted(self, tmp_path):
+        """Which of these load was measured by installing them with Codex 0.179.0."""
+        repo = copy_fixture("codex/manifest-fallback", tmp_path)
+        (repo / "plugins" / "described").mkdir()
+        found = messages(run_rule(CodexMarketplaceRegistrationRule, repo))
+        assert found == [
+            "plugins[3] name 'renamed' does not match the plugin manifest name 'original'",
+            "plugins[4] source './plugins/broken' has no usable .codex-plugin/plugin.json — "
+            "Codex skips entries it cannot resolve",
+        ]
+        assert run_rule(CodexPluginJsonValidRule, repo) == []
 
     def test_entry_indices_survive_a_malformed_entry(self, tmp_path):
         """Indices must match the JSON array, not the objects within it.

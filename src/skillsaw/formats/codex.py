@@ -472,6 +472,27 @@ def codex_manifest_is_contained(plugin_dir: Path, *, resolve: Resolver = safe_re
     )
 
 
+def codex_fallback_manifest(plugin_dir: Path) -> Optional[Path]:
+    """The other host's manifest Codex loads when the plugin has none of its own.
+
+    The order is ``DISCOVERABLE_PLUGIN_MANIFEST_PATHS`` in Codex 0.180.
+    """
+    for marker in (".claude-plugin", ".cursor-plugin"):
+        if marker_manifest_is_contained(plugin_dir, marker, "plugin.json"):
+            return plugin_dir / marker / "plugin.json"
+    return None
+
+
+def catalog_entry_describes_plugin(entry: Dict[str, Any]) -> bool:
+    """Whether Codex can build a manifest from *entry* for a plugin without one.
+
+    It needs a field beyond the ones that locate and gate the plugin.
+    """
+    return any(
+        value is not None for key, value in entry.items() if key not in ("name", "source", "policy")
+    )
+
+
 def codex_marker_escapes(plugin_dir: Path, *, resolve: Resolver = safe_resolve) -> bool:
     """Whether *plugin_dir*'s ``.codex-plugin`` marker points out of the plugin.
 

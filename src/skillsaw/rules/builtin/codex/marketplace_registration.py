@@ -17,7 +17,10 @@ from skillsaw.rule import (
 from skillsaw.context import RepositoryContext, codex_local_source_path
 from skillsaw.diagnostics import safe_display
 from skillsaw.formats.codex import (
+    catalog_entry_describes_plugin,
+    codex_fallback_manifest,
     codex_manifest_is_contained,
+    codex_marker_escapes,
     codex_plugin_name,
     is_remote_source,
 )
@@ -35,6 +38,21 @@ from ._helpers import (
     KEBAB_CASE,
     reject_nonfinite_json_number,
 )
+
+
+def _loaded_manifest_name(plugin_dir: Path) -> Optional[str]:
+    """Name in the manifest Codex loads from *plugin_dir*, or ``None`` without a usable one."""
+    if codex_manifest_is_contained(plugin_dir) or portable_manifest_is_usable(plugin_dir):
+        return codex_plugin_name(plugin_dir)
+    fallback = None if codex_marker_escapes(plugin_dir) else codex_fallback_manifest(plugin_dir)
+    if fallback is None:
+        return None
+    data, _ = read_json(fallback)
+    if not isinstance(data, dict):
+        return None
+    name = data.get("name")
+    return name if isinstance(name, str) and name else plugin_dir.name
+
 
 # What ``fix()`` writes for a newly registered plugin. Every entry in the
 # openai/plugins catalog carries these four keys, and the spec asks for
@@ -346,9 +364,15 @@ class CodexMarketplaceRegistrationRule(Rule):
                 )
                 continue
 
-            if not codex_manifest_is_contained(plugin_dir) and not portable_manifest_is_usable(
-                plugin_dir
+            manifest_name = _loaded_manifest_name(plugin_dir)
+            if (
+                manifest_name is None
+                and not codex_marker_escapes(plugin_dir)
+                and codex_fallback_manifest(plugin_dir) is None
+                and catalog_entry_describes_plugin(entry)
             ):
+                continue  # Codex builds the manifest from the entry itself
+            if manifest_name is None:
                 # Installability is asked of the entry, not of the tree: the
                 # catalog may name a directory no node was built over. The
                 # shared format reader answers it, so "usable manifest" means
@@ -365,7 +389,6 @@ class CodexMarketplaceRegistrationRule(Rule):
                 continue
 
             entry_name = entry.get("name")
-            manifest_name = codex_plugin_name(plugin_dir)
             if isinstance(entry_name, str) and entry_name != manifest_name:
                 violations.append(
                     self.violation(

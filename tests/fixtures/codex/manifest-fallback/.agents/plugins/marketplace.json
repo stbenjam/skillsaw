@@ -1,0 +1,63 @@
+{
+  "name": "team-tools",
+  "plugins": [
+    {
+      "name": "claude-notes",
+      "source": {
+        "source": "local",
+        "path": "./plugins/claude-notes"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      }
+    },
+    {
+      "name": "cursor-notes",
+      "source": {
+        "source": "local",
+        "path": "./plugins/cursor-notes"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      }
+    },
+    {
+      "name": "described",
+      "source": {
+        "source": "local",
+        "path": "./plugins/described"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "renamed",
+      "source": {
+        "source": "local",
+        "path": "./plugins/renamed"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
+      "name": "broken",
+      "source": {
+        "source": "local",
+        "path": "./plugins/broken"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

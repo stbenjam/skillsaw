@@ -540,10 +540,9 @@ class TestCatalogClaimContainment:
         found = messages(CodexPluginStructureRule({}).check(context))
         assert any("deploy_key_inside" in m for m in found)
 
-    def test_a_markerless_claim_still_reports_its_missing_manifest(self, tmp_path):
-        """The exemption the fix must preserve: no marker at all is not an
-        escape, so the claim stands and codex-plugin-json-valid reports the
-        manifest the catalog promised."""
+    def test_a_markerless_claim_still_stands(self, tmp_path):
+        """No marker at all is not an escape, so the directory stays Codex's.
+        Codex builds its manifest from the catalog entry, so none is missing."""
         repo = self._repo(tmp_path)
         (repo / "plugins" / "note-taker" / ".codex-plugin").unlink()
 
@@ -552,7 +551,8 @@ class TestCatalogClaimContainment:
         from skillsaw.rules.builtin.codex import CodexPluginJsonValidRule
 
         found = messages(CodexPluginJsonValidRule({}).check(context))
-        assert any("Missing .codex-plugin/plugin.json" in m for m in found)
+        assert found == []
+        assert context.lint_tree.find(CodexPluginConfigNode)
 
 
 class TestCodexPluginTreeHierarchy:

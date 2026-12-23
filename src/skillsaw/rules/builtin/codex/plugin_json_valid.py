@@ -16,7 +16,7 @@ from skillsaw.rule import Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
 from skillsaw.diagnostics import safe_display
 from skillsaw.lint_target import CodexPluginConfigNode
-from skillsaw.paths import contained_resolve, safe_exists, safe_is_dir, safe_is_file
+from skillsaw.paths import contained_resolve, safe_exists, safe_is_dir, safe_is_file, safe_resolve
 from skillsaw.rules.builtin.utils import read_json
 
 from ._helpers import (
@@ -85,6 +85,7 @@ class CodexPluginJsonValidRule(Rule):
             recommended_fields = self.DEFAULT_RECOMMENDED_FIELDS
         check_paths_exist = self.setting("check-paths-exist")
 
+        catalog_sources = set(context.codex_catalog_sources())
         for node in context.lint_tree.find(CodexPluginConfigNode):
             if context.is_codex_installed_plugin(node.plugin_dir):
                 # Third-party content a developer installed. Its hooks and
@@ -94,9 +95,11 @@ class CodexPluginJsonValidRule(Rule):
                 continue
             manifest = node.path
             if not safe_is_file(manifest):
-                # The node exists because ``.codex-plugin/`` does or because
-                # a catalog claims the directory; either way Codex loads
-                # nothing without the manifest at this exact path.
+                if safe_resolve(node.plugin_dir) in catalog_sources:
+                    # Codex can load another host's manifest or build one from
+                    # the catalog entry; codex-marketplace-registration
+                    # reports the entries for which it can do neither.
+                    continue
                 violations.append(
                     self.violation(
                         "Missing .codex-plugin/plugin.json — Codex reads the "

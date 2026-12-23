@@ -739,7 +739,7 @@ class RepositoryContext(
         """
         return codex_discovery.discover_codex_plugins(
             self.root_path,
-            self._codex_local_sources(),
+            self.codex_catalog_sources(),
             forced=self._codex_plugin_forced,
         )
 
@@ -761,7 +761,7 @@ class RepositoryContext(
             if not self.is_path_excluded(path)
         ]
 
-    def _codex_local_sources(self) -> List[Path]:
+    def codex_catalog_sources(self) -> List[Path]:
         """Local plugin directories declared by the Codex marketplace."""
         # Filesystem-enumerated, not discovery-gated: these feed the
         # provenance claim set, which must be ``--type``-invariant.
@@ -797,7 +797,7 @@ class RepositoryContext(
             from .formats.codex_manifest import declares_openai_extension
 
             claims = {r for r in (safe_resolve(p) for p in self.codex_plugins) if r is not None}
-            claims.update(self._codex_local_sources())
+            claims.update(self.codex_catalog_sources())
             claims.update(
                 path
                 for path in self._agent_plugin_claim_set()
