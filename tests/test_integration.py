@@ -6563,6 +6563,9 @@ class TestRuleCoverage:
         repo = copy_fixture("agent-plugins/hooks-invalid", tmp_path / "agent_plugin_hooks_invalid")
         fired |= rule_ids(run_lint(repo, "--rule", "agent-plugin-hooks-valid"))
 
+        repo = copy_fixture("gemini/extension-invalid", tmp_path / "gemini_extension_invalid")
+        fired |= rule_ids(run_lint(repo, "--rule", "gemini-extension-valid"))
+
         repo = copy_fixture("copilot/hooks/invalid", tmp_path / "copilot_hooks_invalid")
         fired |= rule_ids(run_lint(repo, "--rule", "copilot-hooks-valid"))
 

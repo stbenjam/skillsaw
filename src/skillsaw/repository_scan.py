@@ -186,6 +186,11 @@ class RepositoryScanMixin:
         """YAML candidates beneath one lexical ``evals/`` directory."""
         return list(self._repository_scan().promptfoo_eval_files.get(evals_dir, ()))
 
+    def gemini_extension_files(self) -> List[Path]:
+        """Every non-excluded ``gemini-extension.json`` authored here."""
+        manifests = self._repository_scan().gemini_extension_files
+        return [path for path in manifests if not self.is_path_excluded(path)]
+
     def _refresh_tool_types(self) -> None:
         """Fold committed tool configuration into the detected types.
 
@@ -242,6 +247,7 @@ class RepositoryScanMixin:
             self._repository_scan().legacy_editor_files,
             self._repository_scan().skills_lock_files,
             (p.generator for p in self.generator_projects()),
+            self._repository_scan().gemini_extension_files,
             resolve=self.resolve_path,
         )
         if self.codex_instructions is not None:

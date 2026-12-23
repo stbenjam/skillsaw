@@ -22,7 +22,7 @@ from skillsaw.discovery.generators import GENERATOR_DIR_NAMES
 from skillsaw.discovery.codex_instructions import probe_file
 from skillsaw.discovery.excludes import is_root_or_ancestor_excluded
 from skillsaw.formats.promptfoo import is_promptfoo_config
-from skillsaw.formats import antigravity, codex, devin, grok, muse, zcode
+from skillsaw.formats import antigravity, codex, devin, gemini, grok, muse, zcode
 from skillsaw.formats.openclaw import MANIFEST as OPENCLAW_MANIFEST
 from skillsaw.paths import Resolver, contained_resolve, safe_resolve
 from skillsaw.utils import read_yaml
@@ -127,6 +127,7 @@ class RepositoryScan:
     promptfoo_eval_files: Dict[Path, Tuple[Path, ...]]
     generator_config_files: Tuple[Path, ...] = ()
     openclaw_manifest_files: Tuple[Path, ...] = ()
+    gemini_extension_files: Tuple[Path, ...] = ()
     walk_errors: Tuple[OSError, ...] = ()
 
 
@@ -147,6 +148,7 @@ def scan_repository(root: Path, root_names: Iterable[str]) -> RepositoryScan:
     mcp_registry_files: List[Path] = []
     package_json_files: List[Path] = []
     openclaw_manifests: List[Path] = []
+    gemini_extensions: List[Path] = []
     generator_configs: List[Path] = []
     skills_locks: List[Path] = []
     promptfoo_named: List[Path] = []
@@ -194,6 +196,9 @@ def scan_repository(root: Path, root_names: Iterable[str]) -> RepositoryScan:
                 mcp_registry_files.append(here / "server.json")
             if OPENCLAW_MANIFEST in filenames:
                 openclaw_manifests.append(here / OPENCLAW_MANIFEST)
+            # ``.gemini/extensions/`` holds installed copies, not authored ones.
+            if gemini.EXTENSION_MANIFEST in filenames and gemini.TOOL_DIR_NAME not in dir_parts:
+                gemini_extensions.append(here / gemini.EXTENSION_MANIFEST)
             if "package.json" in filenames:
                 package_json_files.append(here / "package.json")
             if "rulesync.jsonc" in filenames:
@@ -215,6 +220,7 @@ def scan_repository(root: Path, root_names: Iterable[str]) -> RepositoryScan:
     return RepositoryScan(
         generator_config_files=tuple(sorted(generator_configs)),
         openclaw_manifest_files=tuple(sorted(openclaw_manifests)),
+        gemini_extension_files=tuple(sorted(gemini_extensions)),
         walk_errors=tuple(walk_errors),
         instruction_files=tuple(sorted(found)),
         tool_dirs={name: tuple(sorted(paths)) for name, paths in tool_dirs.items()},
@@ -388,6 +394,7 @@ def tool_types(
     legacy_editor_files: Optional[Mapping[str, Iterable[Path]]] = None,
     skills_lock_files: Optional[Iterable[Path]] = None,
     generator_types: Iterable[str] = (),
+    gemini_extension_files: Iterable[Path] = (),
     *,
     resolve: Resolver = safe_resolve,
 ) -> Set[str]:
@@ -571,7 +578,10 @@ def tool_types(
             ),
         ),
         ("antigravity", antigravity_marker()),
-        ("gemini", marker("GEMINI.md")),
+        (
+            "gemini",
+            marker("GEMINI.md") or any(not is_excluded(path) for path in gemini_extension_files),
+        ),
         ("qwen", marker("QWEN.md")),
         (
             "agents-md",

@@ -1,0 +1,9 @@
+{
+  "name": "deploy_helper",
+  "version": "latest",
+  "contextFileName": ["../shared/DEPLOY.md", "DEPLOY.md"],
+  "mcpServers": {
+    "deployer": { "args": ["--region", "eu-west-1"] },
+    "status": "https://status.example.com/mcp"
+  }
+}

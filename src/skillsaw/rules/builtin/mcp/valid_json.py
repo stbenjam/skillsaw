@@ -78,6 +78,7 @@ class McpValidJsonRule(Rule):
         "antigravity-mcp-valid",
         "codex-hooks-valid",
         "copilot-agent-valid",
+        "gemini-extension-valid",
         "grok-config-valid",
         "goose-recipe-valid",
         "kiro-mcp-valid",
