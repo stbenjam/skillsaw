@@ -747,8 +747,21 @@ class _ServerPull:
         self.record["errors"].append(entry)
 
     def run(self, timeout: float) -> Dict[str, Any]:
+        interrupted = False
+
+        async def _guarded() -> None:
+            nonlocal interrupted
+            try:
+                await self._run_async(timeout)
+            except KeyboardInterrupt:
+                # Return cleanly so Python 3.11's asyncio.Runner does not leave
+                # an unretrieved KeyboardInterrupt on the main task at GC time.
+                interrupted = True
+
         try:
-            asyncio.run(self._run_async(timeout))
+            asyncio.run(_guarded())
+            if interrupted:
+                raise KeyboardInterrupt
         except (McpBudgetError, McpTimeoutError) as exc:
             self.error(f"stopped: {exc}; later skills and files were not fetched")
         except McpAuthError as exc:
