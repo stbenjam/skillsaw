@@ -21,12 +21,15 @@ _FIELDS = {
     "disable-model-invocation": False,
     "user-invocable": True,
 }
+#: Spellings Claude Code reads besides the hyphenated one. Running 2.1.354 with
+#: ``disallowedTools`` showed the denied tool staying denied.
+_ALSO_READ = {"disallowedTools": "disallowed-tools"}
 _BY_LETTERS = {field.replace("-", ""): field for field in _FIELDS}
 
 
 def _intended_field(key: Any) -> Optional[str]:
     """The Claude Code field *key* misspells, or ``None``."""
-    if not isinstance(key, str) or key in _FIELDS:
+    if not isinstance(key, str) or key in _FIELDS or key in _ALSO_READ:
         return None
     return _BY_LETTERS.get(key.replace("-", "").replace("_", "").lower())
 
@@ -85,11 +88,12 @@ class ClaudeFrontmatterSpellingRule(Rule):
 
     def _check_block(self, block: Any) -> List[RuleViolation]:
         frontmatter = {entry.name: entry.value for entry in block.find(FrontmatterField)}
+        present = {_ALSO_READ.get(name, name) for name in frontmatter}
         ignored = [
             (key, field)
             for key, value in frontmatter.items()
             if (field := _intended_field(key)) is not None
-            and field not in frontmatter
+            and field not in present
             and not _restates_default(field, value)
         ]
         if not ignored:
