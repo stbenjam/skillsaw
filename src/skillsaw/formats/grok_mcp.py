@@ -1,4 +1,4 @@
-"""Grok 1.0.13's TOML MCP decoder, before setup and environment resolution.
+"""Grok Build's TOML MCP decoder, before setup and environment resolution.
 
 The pinned config-types/mcp.rs deserializer tries Stdio before StreamableHttp.
 A failed variant may fall through; fields outside the selected variant are
@@ -18,11 +18,14 @@ _HTTP_FIELDS = {
     **dict.fromkeys(URL_FIELDS, "string"),
     "type": "string",
     "bearer_token_env_var": "string",
+    "bearer_token_file": "string",
     "headers": "string-map",
     "oauth_client_id": "string",
     "oauth_client_secret_env_var": "string",
     "oauth_scopes": "strings",
 }
+# Both spellings name one helper command; the first one set wins.
+_HEADERS_HELPER_FIELDS = ("headers_helper", "headersHelper")
 _COMMON_FIELDS = {
     "enabled": "boolean",
     "startup_timeout_sec": "u64",
@@ -252,6 +255,11 @@ def normalized_mcp_server(server: Mapping[str, Any], transport: str) -> Dict[str
     result["type"] = transport
     if transport != "stdio":
         result["url"] = next(server[key] for key in URL_FIELDS if key in server)
+        # Grok ignores a helper that is not a non-blank string; the server
+        # still loads, so a malformed one is dropped rather than rejected.
+        helper = next((server[key] for key in _HEADERS_HELPER_FIELDS if key in server), None)
+        if isinstance(helper, str) and helper.strip(_WHITESPACE):
+            result["headersHelper"] = helper
     for source, target in (
         ("oauth", "oauth"),
         ("startup_timeout_sec", "startupTimeout"),
