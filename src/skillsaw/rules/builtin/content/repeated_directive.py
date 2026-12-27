@@ -105,10 +105,6 @@ _CLAUSE_END_RE = re.compile(r"[.!?;][*_\"')\]]*(?=\s|$)|\s(?:—|–|--)\s|\|")
 # A list marker opening a quoted clause.
 _LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 
-# A line opening a new block (blank, list item, heading, quote, table,
-# HTML) — a wrapped sentence does not continue across one.
-_BLOCK_START_RE = re.compile(r"\s*(?:$|[-*+]\s|\d+[.)]\s|[#>|<])")
-
 # Lines of a hard-wrapped sentence read on each side of a gate phrase.
 _MAX_WRAPPED_LINES = 2
 
@@ -574,15 +570,21 @@ class ContentRepeatedDirectiveRule(Rule):
     ) -> List[RuleViolation]:
         violations: List[RuleViolation] = []
         lines = body.splitlines()
+        # A wrapped sentence continues only within its own paragraph, as
+        # the Markdown AST draws it (list items and blockquotes included).
+        paragraphs: List[Optional[Tuple[int, int]]] = [None] * len(lines)
+        for start0, end0 in cf.markdown.paragraph_spans():
+            for i in range(start0, min(end0, len(lines))):
+                paragraphs[i] = (start0, end0)
         clusters = [(c, False) for c in _DEFAULT_CLUSTERS]
         clusters += [(c, True) for c in self._extra_clusters]
         for cluster, untrusted in clusters:
             try:
                 if untrusted:
                     with regex_timeout(_EXTRA_PATTERN_TIMEOUT):
-                        matches = self._cluster_matches(body, lines, cluster)
+                        matches = self._cluster_matches(body, lines, paragraphs, cluster)
                 else:
-                    matches = self._cluster_matches(body, lines, cluster)
+                    matches = self._cluster_matches(body, lines, paragraphs, cluster)
             except RegexTimeout:
                 violations.append(
                     self.violation(
@@ -653,7 +655,11 @@ class ContentRepeatedDirectiveRule(Rule):
 
     @classmethod
     def _cluster_matches(
-        cls, body: str, lines: List[str], cluster: _Cluster
+        cls,
+        body: str,
+        lines: List[str],
+        paragraphs: List[Optional[Tuple[int, int]]],
+        cluster: _Cluster,
     ) -> List[_ClusterMatch]:
         """One match per line — a line restating a policy twice is still
         one statement of it."""
@@ -674,7 +680,9 @@ class ContentRepeatedDirectiveRule(Rule):
                 if not m:
                     continue
                 if cluster.gate:
-                    before, after = cls._gate_context(lines, idx, m.start(), m.end())
+                    before, after = cls._gate_context(
+                        lines, paragraphs[idx], idx, m.start(), m.end()
+                    )
                     matches.append(
                         _ClusterMatch(
                             idx + 1,
@@ -691,39 +699,37 @@ class ContentRepeatedDirectiveRule(Rule):
         return matches
 
     @staticmethod
-    def _gate_context(lines: List[str], idx: int, start: int, end: int) -> Tuple[str, str]:
+    def _gate_context(
+        lines: List[str],
+        paragraph: Optional[Tuple[int, int]],
+        idx: int,
+        start: int,
+        end: int,
+    ) -> Tuple[str, str]:
         """Text of the gate phrase's sentence before and after the phrase.
 
         Follows a hard-wrapped sentence up to ``_MAX_WRAPPED_LINES`` lines
-        each way, stopping at a sentence end or a block boundary.
+        each way, stopping at a sentence end or the edge of the line's
+        *paragraph*; a line outside any paragraph is read alone.
         """
+        first, last = paragraph if paragraph is not None else (idx, idx + 1)
         line = lines[idx]
         before = line[:start]
         ends = list(_CLAUSE_END_RE.finditer(before))
         if ends:
             before = before[ends[-1].end() :]
         else:
-            cur = idx
-            for _ in range(_MAX_WRAPPED_LINES):
-                if cur == 0 or _BLOCK_START_RE.match(lines[cur]):
-                    break
-                prev = lines[cur - 1]
-                stripped = prev.lstrip()
-                if not stripped or stripped.startswith(("#", "|", "<")):
-                    break
+            for prev in lines[max(first, idx - _MAX_WRAPPED_LINES) : idx][::-1]:
                 ends = list(_CLAUSE_END_RE.finditer(prev))
                 before = (prev[ends[-1].end() :] if ends else prev) + " " + before
                 if ends:
                     break
-                cur -= 1
         after = line[end:]
         m = _CLAUSE_END_RE.search(after)
         if m:
             after = after[: m.start()]
         else:
-            for nxt in lines[idx + 1 : idx + 1 + _MAX_WRAPPED_LINES]:
-                if _BLOCK_START_RE.match(nxt):
-                    break
+            for nxt in lines[idx + 1 : min(last, idx + 1 + _MAX_WRAPPED_LINES)]:
                 m = _CLAUSE_END_RE.search(nxt)
                 after += " " + (nxt[: m.start()] if m else nxt)
                 if m:

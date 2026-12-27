@@ -541,6 +541,9 @@ class TestTokenLifetime:
             (25, "Continued detail"),
         ]
         assert doc.html_block_spans() == [(9, 12)]
+        # The quoted list item's lazy continuation joins its paragraph;
+        # headings are not paragraphs.
+        assert doc.paragraph_spans() == [(2, 4), (18, 19), (19, 20), (23, 25), (26, 27)]
         assert [(comment.text, comment.body_line_start) for comment in doc.html_comments()] == [
             (" note ", 4)
         ]

@@ -3349,6 +3349,19 @@ class TestContentRepeatedDirectiveRule:
         assert violations[0].line == 8
         assert "line 3" in violations[0].message
 
+    def test_blockquoted_wrapped_gates_keep_their_actions(self, temp_dir):
+        """A quoted sentence wraps onto '>'-prefixed lines of one paragraph;
+        the distinguishing words there stay part of its action."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "> Ask before running\n"
+            "> `make test` against the staging cluster.\n\n"
+            "## Linting\n\n"
+            "> Wait for approval before running\n"
+            "> `make lint` with the autofix flag.\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
     def test_gate_naming_no_action_not_compared(self, temp_dir):
         """'Wait for approval.' gates whatever its step does — two steps
         each ending in one are two gates."""
