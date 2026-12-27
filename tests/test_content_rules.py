@@ -3382,6 +3382,32 @@ class TestContentRepeatedDirectiveRule:
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 
+    def test_words_stemming_onto_function_words_stay_actions(self, temp_dir):
+        """'notes' and 'theme' stem onto 'not' and 'them'; they are still
+        what each gate covers."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before you edit the notes.\n\n"
+            "## Site\n\n"
+            "Wait for approval before you edit the theme.\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_wrapped_gate_inside_an_html_block_keeps_its_action(self, temp_dir):
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "<details>\n"
+            "Ask before running\n"
+            "`pytest` on staging.\n"
+            "</details>\n\n"
+            "## Lint\n\n"
+            "<details>\n"
+            "Wait for approval before running\n"
+            "`ruff check` with autofix.\n"
+            "</details>\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
     def test_earliest_gate_phrase_on_a_line_names_the_action(self, temp_dir):
         """The line's first phrase is 'wait for approval before deleting
         branches', even though the 'ask before' pattern is listed first."""

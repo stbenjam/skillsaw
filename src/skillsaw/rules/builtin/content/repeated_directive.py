@@ -105,21 +105,27 @@ _CLAUSE_END_RE = re.compile(r"[.!?;][*_\"')\]]*(?=\s|$)|\s(?:—|–|--)\s|\|")
 # A list marker opening a quoted clause.
 _LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 
+# An HTML tag around or inside a gate sentence (a raw ``<details>`` block,
+# inline ``<kbd>``) names markup, not the gated action.
+_HTML_TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
+
 # Lines of a hard-wrapped sentence read on each side of a gate phrase.
 _MAX_WRAPPED_LINES = 2
 
 # Function words and approval vocabulary carry no information about
 # which action a gate covers.
-_GATE_STOPWORDS = frozenset("""
+_GATE_APPROVAL_WORDS = frozenset("""
+    user users human approval approve approved confirmation confirm
+    confirmed permission ask asking asked wait waiting
+    """.split())
+_GATE_STOPWORDS = _GATE_APPROVAL_WORDS | frozenset("""
     a an the and or but nor so if then than that this these those it its
     they them their there here to of in on at by for from with without
     into onto over under about as via per is are was were be been being am
     do does did done has have had having will would shall should can could
     may might must not no never always only also just again each every any
     all some such other more most both either you your we our us me my who
-    which what when where how user users human approval approve approved
-    confirmation confirm confirmed permission ask asking asked wait waiting
-    first before after explicit explicitly yes
+    which what when where how first before after explicit explicitly yes
     """.split())
 
 
@@ -138,9 +144,11 @@ def _stem(word: str) -> str:
     return word
 
 
-# Inflections ("asks", "permissions") carry no more meaning than the base
-# word, so stopwords are matched after stemming too.
-_GATE_STOP_STEMS = frozenset(_stem(word) for word in _GATE_STOPWORDS)
+# Inflections of the approval vocabulary ("asks", "permissions") carry no
+# more meaning than the base word, so those are matched after stemming too.
+# Function words are not: the stemmer is lossy, and "note" or "theme" would
+# collapse onto "not" or "the".
+_GATE_APPROVAL_STEMS = frozenset(_stem(word) for word in _GATE_APPROVAL_WORDS)
 
 
 @dataclass(frozen=True)
@@ -576,9 +584,11 @@ class ContentRepeatedDirectiveRule(Rule):
         violations: List[RuleViolation] = []
         lines = body.splitlines()
         # A wrapped sentence continues only within its own paragraph, as
-        # the Markdown AST draws it (list items and blockquotes included).
+        # the Markdown AST draws it (list items and blockquotes included),
+        # or within a raw HTML block, whose prose CommonMark does not parse.
         paragraphs: List[Optional[Tuple[int, int]]] = [None] * len(lines)
-        for start0, end0 in cf.markdown.paragraph_spans():
+        doc = cf.markdown
+        for start0, end0 in (*doc.paragraph_spans(), *doc.html_block_spans()):
             for i in range(start0, min(end0, len(lines))):
                 paragraphs[i] = (start0, end0)
         clusters = [(c, False) for c in _DEFAULT_CLUSTERS]
@@ -696,7 +706,7 @@ class ContentRepeatedDirectiveRule(Rule):
                             _LIST_MARKER_RE.sub(
                                 "", " ".join((before + m.group() + after).split())
                             ).strip("*_ "),
-                            cls._action_words(before + " " + after),
+                            cls._action_words(_HTML_TAG_RE.sub(" ", before + " " + after)),
                         )
                     )
                 else:
@@ -715,7 +725,7 @@ class ContentRepeatedDirectiveRule(Rule):
 
         Follows a hard-wrapped sentence up to ``_MAX_WRAPPED_LINES`` lines
         each way, stopping at a sentence end or the edge of the line's
-        *paragraph*; a line outside any paragraph is read alone.
+        *paragraph* (or raw HTML block); any other line is read alone.
         """
         first, last = paragraph if paragraph is not None else (idx, idx + 1)
         line = lines[idx]
@@ -754,7 +764,7 @@ class ContentRepeatedDirectiveRule(Rule):
             if len(word) < 2 or word.isdigit() or word in _GATE_STOPWORDS:
                 continue
             stem = _stem(word)
-            if stem not in _GATE_STOP_STEMS:
+            if stem not in _GATE_APPROVAL_STEMS:
                 words.add(stem)
         return frozenset(words)
 
