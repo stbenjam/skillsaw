@@ -77,6 +77,39 @@ class TestMcpRegistryDetection:
         assert nested / "package.json" in paths
         assert stale / "package.json" in paths
 
+    @pytest.mark.parametrize("field", ["name", "version"])
+    @pytest.mark.parametrize("value", [["@example/weather-mcp"], {"version": "2.4.0"}])
+    def test_malformed_manifest_coordinates_are_skipped(self, tmp_path, field, value):
+        """An unhashable name or version must not abort lint-tree construction."""
+        repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
+        broken = repo / "tests" / "fixtures" / "malformed" / "package.json"
+        broken.parent.mkdir(parents=True)
+        broken.write_text(
+            json.dumps({"name": "@example/weather-mcp", "version": "2.4.0", field: value})
+        )
+        context = RepositoryContext(repo)
+
+        paths = {block.path for block in context.lint_tree.find(McpRegistryNpmPackageBlock)}
+        # A crash leaves an empty tree, so the real package must still attach.
+        assert repo / "npm" / "weather-mcp" / "package.json" in paths
+        assert broken not in paths
+
+    def test_non_npm_coordinates_attach_no_manifest(self, tmp_path):
+        repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
+        server = repo / "server.json"
+        data = json.loads(server.read_text(encoding="utf-8"))
+        data["packages"].append(
+            {"registryType": "pypi", "identifier": "weather-tools", "version": "0.4.0"}
+        )
+        server.write_text(json.dumps(data), encoding="utf-8")
+        lookalike = repo / "tests" / "fixtures" / "pypi-shim" / "package.json"
+        lookalike.parent.mkdir(parents=True)
+        lookalike.write_text(json.dumps({"name": "weather-tools", "version": "0.4.0"}))
+        context = RepositoryContext(repo)
+
+        paths = {block.path for block in context.lint_tree.find(McpRegistryNpmPackageBlock)}
+        assert lookalike not in paths
+
     def test_nested_workspace_document_is_detected(self, tmp_path):
         repo = copy_fixture("mcp-registry/monorepo", tmp_path)
         expected = repo / "packages" / "weather" / "server.json"

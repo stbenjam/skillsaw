@@ -10,7 +10,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Iterable, Iterator, TYPE_CHECKING, List, Optional, Set, Tuple
 
-from .formats.mcp_registry import is_mcp_registry_server
+from .formats.mcp_registry import (
+    MCP_REGISTRY_SCHEMA_PROFILES,
+    MCP_REGISTRY_SCHEMA_VERSION,
+    is_mcp_registry_server,
+    mcp_registry_schema_version,
+)
 from .paths import contained_resolve, safe_is_file, safe_resolve
 from .utils import read_json
 
@@ -107,7 +112,16 @@ class RepositoryMcpRegistryMixin:
         selected: Set[Path] = set()
         for path, resolved in manifests:
             data, _ = read_json(resolved)
-            if isinstance(data, dict) and (data.get("name"), data.get("version")) in coordinates:
+            if not isinstance(data, dict):
+                continue
+            name, version = data.get("name"), data.get("version")
+            # Malformed coordinates (a list, an object) are unhashable and
+            # identify no package; skip them as the rule's lookup does.
+            if (
+                isinstance(name, str)
+                and isinstance(version, str)
+                and (name, version) in coordinates
+            ):
                 selected.add(resolved)
                 self._add_enclosing_manifests(resolved, root, boundaries)
         selected |= boundaries
@@ -127,10 +141,16 @@ class RepositoryMcpRegistryMixin:
 
 
 def _declared_package_coordinates(data: object) -> Iterator[Tuple[str, str]]:
-    """Yield each ``(identifier, version)`` a server.json package entry declares."""
-    packages = data.get("packages") if isinstance(data, dict) else None
+    """Yield each npm ``(identifier, version)`` a server.json package entry declares."""
+    if not isinstance(data, dict):
+        return
+    version_key = mcp_registry_schema_version(data.get("$schema")) or MCP_REGISTRY_SCHEMA_VERSION
+    profile = MCP_REGISTRY_SCHEMA_PROFILES.get(version_key)
+    if profile is None:
+        return
+    packages = data.get("packages")
     for package in packages if isinstance(packages, list) else ():
-        if isinstance(package, dict):
+        if isinstance(package, dict) and package.get(profile.registry_type_field) == "npm":
             identifier = package.get("identifier")
             version = package.get("version")
             if isinstance(identifier, str) and isinstance(version, str):
