@@ -1638,7 +1638,34 @@ class TestContentInconsistentTerminologyRule:
         )
         context = RepositoryContext(temp_dir)
         violations = ContentInconsistentTerminologyRule().check(context)
-        assert not any("PR/pull request/merge request" in v.message for v in violations)
+        assert not any("PR/pull request" in v.message for v in violations)
+
+    def test_gitlab_merge_request_not_a_pull_request_variant(self, temp_dir):
+        """Regression for issue #736: GitLab's "merge request" names the
+        other forge's object, not a variant spelling of "PR"."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "Open a PR against main. Post findings as PR comments on GitHub.\n"
+        )
+        (temp_dir / "AGENTS.md").write_text(
+            "On GitLab, run in merge request pipelines and comment on the merge request.\n"
+        )
+        context = RepositoryContext(temp_dir)
+        assert ContentInconsistentTerminologyRule().check(context) == []
+
+    def test_pr_and_pull_request_still_inconsistent(self, temp_dir):
+        (temp_dir / "CLAUDE.md").write_text("Open a PR against main.\n")
+        (temp_dir / "AGENTS.md").write_text("Wait for review on the PR.\n")
+        (temp_dir / "GEMINI.md").write_text("Open a pull request against main.\n")
+        context = RepositoryContext(temp_dir)
+        violations = ContentInconsistentTerminologyRule().check(context)
+        assert [v.file_path.name for v in violations] == ["GEMINI.md"]
+        assert "PR/pull request" in violations[0].message
+
+    def test_legacy_pr_group_name_is_alias(self):
+        rule = ContentInconsistentTerminologyRule(
+            {"groups": {"PR/pull request/merge request": "off"}}
+        )
+        assert rule._group_overrides == {"PR/pull request": None}
 
     def test_code_span_path_not_counted(self, temp_dir):
         """Regression for issue #427: a path segment inside a code span

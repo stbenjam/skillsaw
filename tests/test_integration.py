@@ -6982,6 +6982,58 @@ class TestInconsistentTerminologyRegisters:
 
 
 @pytest.mark.integration
+class TestInconsistentTerminologyMultiForge:
+    """End-to-end regression for issue #736.
+
+    The fixture is a CI tool that supports both forges: it says "PR" for
+    GitHub and "merge request" for GitLab's own object (merge request
+    pipelines, ``CI_MERGE_REQUEST_DIFF_BASE_SHA``). Those are two platforms'
+    names, not two spellings of one term.
+    """
+
+    FIXTURE = "content/terminology-multi-forge"
+    RULE = "content-inconsistent-terminology"
+
+    def _lint(self, repo, config=None):
+        return run_lint(repo, "--rule", self.RULE, "--fail-on", "info", config=config)
+
+    def test_github_and_gitlab_terms_do_not_trigger(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        r = self._lint(repo, config=repo / ".skillsaw.yaml")
+        assert r["rc"] == 0, r
+        assert violations(r) == []
+
+    @pytest.mark.parametrize("setting", ["off", "warning"])
+    def test_legacy_group_name_still_configures_pr_group(self, tmp_path, setting):
+        """Configs written for the former 'PR/pull request/merge request'
+        key keep working against the renamed 'PR/pull request' group."""
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        agents = repo / "AGENTS.md"
+        agents.write_text(
+            agents.read_text() + "\nLink the tracking issue in every pull request description.\n"
+        )
+        config = repo / ".skillsaw.yaml"
+        config.write_text(
+            'version: "99.0.0"\n'
+            "rules:\n"
+            f"  {self.RULE}:\n"
+            "    groups:\n"
+            f"      PR/pull request/merge request: {setting}\n"
+        )
+        r = self._lint(repo, config=config)
+        findings = violations(r)
+        if setting == "off":
+            assert r["rc"] == 0, r
+            assert findings == []
+        else:
+            assert r["rc"] == 1, r
+            assert len(findings) == 1, findings
+            assert findings[0]["file_path"] == "AGENTS.md"
+            assert findings[0]["severity"] == "warning"
+            assert "PR/pull request" in findings[0]["message"]
+
+
+@pytest.mark.integration
 class TestInstructionDrift:
     """End-to-end tests for content-instruction-drift.
 
