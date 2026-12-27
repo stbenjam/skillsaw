@@ -182,7 +182,8 @@ class ContentBrokenInternalReferenceRule(Rule):
         Containment, not tree position: a file that ``content-paths`` adds
         hangs off the tree root even when it lives inside a skill. The
         project ``.claude/`` directory is in ``context.plugins`` as a content
-        container, but Claude Code sets no plugin root for it.
+        container, but Claude Code sets no plugin root for it, so the walk
+        stops looking for one there rather than reaching an enclosing plugin.
         """
         if self._variable_roots is None:
             self._variable_roots = {
@@ -192,7 +193,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     [p for p in context.plugins if not context.is_project_claude_dir(p)],
                 ),
             }
-        dirs: Dict[str, Path] = {}
+        dirs: Dict[str, Optional[Path]] = {}
         current = str(context.resolve_path(file_path) or file_path)
         while len(dirs) < len(self._variable_roots):
             parent = os.path.dirname(current)
@@ -202,7 +203,9 @@ class ContentBrokenInternalReferenceRule(Rule):
             for variable, roots in self._variable_roots.items():
                 if variable not in dirs and current in roots:
                     dirs[variable] = Path(current)
-        return dirs
+            if _PLUGIN_ROOT_VARIABLE not in dirs and context.is_project_claude_dir(Path(current)):
+                dirs[_PLUGIN_ROOT_VARIABLE] = None
+        return {variable: d for variable, d in dirs.items() if d is not None}
 
     @staticmethod
     def _resolved_dirs(context: RepositoryContext, paths: List[Path]) -> Set[str]:

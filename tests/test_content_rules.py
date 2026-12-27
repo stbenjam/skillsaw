@@ -2381,6 +2381,16 @@ class TestContentBrokenInternalReferenceRule:
         [result] = rule.fix(context, violations)
         assert result.fixed_content == content.replace("pipline.md", "pipeline.md")
 
+    def test_project_claude_dir_inside_a_plugin_has_no_plugin_root(self, temp_dir):
+        self._claude_plugin(temp_dir)
+        (temp_dir / ".claude" / "commands").mkdir(parents=True)
+        (temp_dir / ".claude" / "commands" / "release.md").write_text(
+            "---\ndescription: Cut a release\n---\n\n"
+            "Run [the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh) first.\n"
+        )
+        violations = ContentBrokenInternalReferenceRule().check(RepositoryContext(temp_dir))
+        assert [Path(v.file_path).name for v in violations] == ["release.md"]
+
     def test_reference_style_suggestion_shows_the_variable_as_written(self, temp_dir):
         skill = self._claude_plugin(temp_dir)
         (skill / "SKILL.md").write_text(
