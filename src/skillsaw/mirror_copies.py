@@ -9,7 +9,7 @@ Files are grouped by a hash of their text with generator-stamp lines (``<!--
 Generated from ... Do not edit. -->``) removed. Within a group, a finding on a
 copy is dropped only when the group's canonical file reports the same finding:
 same rule, severity, line (mapped across removed stamp lines) and message
-(numbers ignored, since a stamp shifts the line numbers that messages quote).
+(with the "line N" references a stamp shifts ignored).
 Only rules whose findings the text alone decides take part
 (:data:`~skillsaw.generated.MIRROR_COPY_RULES`): a relative reference resolves
 against each copy's own directory, so the same broken link is a separate
@@ -36,7 +36,10 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-_DIGITS = re.compile(r"\d+")
+# A same-file line a message quotes ("restates the gate at line 54"); a
+# stamp shifts it. Other numbers, such as another file's ``path:line``, must
+# still match exactly.
+_LINE_REFERENCE = re.compile(r"\bline \d+")
 
 
 @dataclass(frozen=True)
@@ -74,14 +77,14 @@ def drop_mirror_duplicates(
     violations: List["RuleViolation"],
     root: Path,
     resolve: Callable[[Path], Optional[Path]],
-) -> Tuple[List["RuleViolation"], List["RuleViolation"]]:
-    """Split *violations* into those to report and those a mirrored copy repeats."""
+) -> List["RuleViolation"]:
+    """Return *violations* without the findings a mirrored copy repeats."""
     by_path: Dict[Path, List["RuleViolation"]] = {}
     for v in violations:
         if v.file_path is not None and v.rule_id in MIRROR_COPY_RULES:
             by_path.setdefault(resolve(v.file_path) or v.file_path, []).append(v)
     if len(by_path) < 2:
-        return violations, []
+        return violations
 
     groups: Dict[str, List[Tuple[Path, _Mirror]]] = {}
     for path in by_path:
@@ -108,11 +111,8 @@ def drop_mirror_duplicates(
                         relative_to_str(canonical_path, root) or canonical_path,
                     )
     if not duplicates:
-        return violations, []
-    return (
-        [v for v in violations if id(v) not in duplicates],
-        [v for v in violations if id(v) in duplicates],
-    )
+        return violations
+    return [v for v in violations if id(v) not in duplicates]
 
 
 def _key(v: "RuleViolation", mirror: _Mirror) -> tuple:
@@ -121,4 +121,4 @@ def _key(v: "RuleViolation", mirror: _Mirror) -> tuple:
         mapped = mirror.line_map[line - 1] if 0 < line <= len(mirror.line_map) else None
         # A finding on a stamp line, or past the end, has no counterpart.
         line = mapped if mapped is not None else ("unmapped", line)
-    return (v.rule_id, v.severity, line, _DIGITS.sub("#", v.message))
+    return (v.rule_id, v.severity, line, _LINE_REFERENCE.sub("line #", v.message))

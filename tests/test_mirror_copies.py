@@ -45,7 +45,10 @@ def _finding(path: Path, line, rule="content-weak-language", message=None):
 
 
 def _drop(violations, root):
-    return drop_mirror_duplicates(violations, root, lambda p: p.resolve())
+    """(kept, dropped) for *violations*."""
+    kept = drop_mirror_duplicates(violations, root, lambda p: p.resolve())
+    kept_ids = {id(v) for v in kept}
+    return kept, [v for v in violations if id(v) not in kept_ids]
 
 
 def test_byte_identical_copy_reports_once(tmp_path):
@@ -78,6 +81,22 @@ def test_numbers_quoted_in_messages_shift_with_the_stamp(tmp_path):
         tmp_path,
     )
     assert [v.file_path for v in kept] == [source]
+
+
+def test_other_numbers_in_messages_must_match(tmp_path):
+    """Only same-file "line N" references are shifted by a stamp; another
+    file's path and line, as content-instruction-drift quotes them, are not."""
+    source = _write(tmp_path, ".agents/skills/release-notes/SKILL.md", SKILL)
+    copy = _write(tmp_path, ".claude/skills/release-notes/SKILL.md", _stamped(SKILL))
+    rule = "content-instruction-drift"
+    kept, dropped = _drop(
+        [
+            _finding(source, 8, rule, "'Release notes' in docs/v1/SKILL.md:6 drifts"),
+            _finding(copy, 9, rule, "'Release notes' in docs/v2/SKILL.md:6 drifts"),
+        ],
+        tmp_path,
+    )
+    assert len(kept) == 2 and dropped == []
 
 
 def test_finding_unique_to_the_copy_is_kept(tmp_path):

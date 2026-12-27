@@ -189,8 +189,9 @@ Nothing a copy reports on its own is dropped:
 - Once you fix the canonical file, its copies report the finding again until
   you regenerate them.
 
-`skillsaw fix` still repairs every copy. A baseline records the canonical
-finding only, and that baseline also covers the copies.
+None of the deduplicated rules has an autofix, so `skillsaw fix` is
+unaffected. A baseline records the canonical finding only, and that baseline
+also covers the copies.
 
 To skip a generated tree entirely, list it under `exclude` in `.skillsaw.yaml`.
 That also turns off the checks unique to the copy.
