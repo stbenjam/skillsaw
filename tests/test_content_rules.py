@@ -3362,6 +3362,39 @@ class TestContentRepeatedDirectiveRule:
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 
+    def test_short_command_names_distinguish_gates(self, temp_dir):
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before you run rm.\n\n"
+            "## Data\n\n"
+            "Wait for approval before you run db migrations.\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_inflected_approval_words_are_not_actions(self, temp_dir):
+        """'asks'/'permissions' are approval vocabulary, so the two gates
+        share only 'job'."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before a job asks permissions to rotate keys.\n\n"
+            "## Data\n\n"
+            "Wait for approval before a job asks permissions to drop tables.\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_earliest_gate_phrase_on_a_line_names_the_action(self, temp_dir):
+        """The line's first phrase is 'wait for approval before deleting
+        branches', even though the 'ask before' pattern is listed first."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Wait for approval before deleting release branches.\n\n"
+            "## Later\n\n"
+            "Wait for approval before deleting release branches; ask before\n"
+            "tagging.\n"
+        )
+        violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
+        assert [v.line for v in violations] == [7]
+
     def test_gate_naming_no_action_not_compared(self, temp_dir):
         """'Wait for approval.' gates whatever its step does — two steps
         each ending in one are two gates."""

@@ -138,6 +138,11 @@ def _stem(word: str) -> str:
     return word
 
 
+# Inflections ("asks", "permissions") carry no more meaning than the base
+# word, so stopwords are matched after stemming too.
+_GATE_STOP_STEMS = frozenset(_stem(word) for word in _GATE_STOPWORDS)
+
+
 @dataclass(frozen=True)
 class _ClusterMatch:
     """A line matching a cluster phrase."""
@@ -675,10 +680,11 @@ class ContentRepeatedDirectiveRule(Rule):
             stripped = line.lstrip()
             if stripped.startswith("#") or stripped.startswith("<!--"):
                 continue
-            for (pattern,) in active:
-                m = pattern.search(line)
-                if not m:
-                    continue
+            # The earliest phrase on the line is the gate whose action the
+            # sentence names, whichever pattern matches it.
+            found = [m for m in (pattern.search(line) for (pattern,) in active) if m]
+            if found:
+                m = min(found, key=lambda match: match.start())
                 if cluster.gate:
                     before, after = cls._gate_context(
                         lines, paragraphs[idx], idx, m.start(), m.end()
@@ -695,7 +701,6 @@ class ContentRepeatedDirectiveRule(Rule):
                     )
                 else:
                     matches.append(_ClusterMatch(idx + 1, m.group()))
-                break
         return matches
 
     @staticmethod
@@ -740,13 +745,17 @@ class ContentRepeatedDirectiveRule(Rule):
     def _action_words(text: str) -> FrozenSet[str]:
         """Content words of *text*, lightly stemmed so inflections of one
         verb or noun compare equal ('deleting' / 'delete', 'branches' /
-        'branch')."""
+        'branch'). Two-letter tokens count: a command or acronym (`rm`,
+        `db`, `s3`) is often the whole difference between two actions.
+        Numbers do not, so a step number never separates two gates."""
         words = set()
         for word in _WORD_RE.findall(text.lower()):
             word = word.strip("'")
-            if len(word) < 3 or word.isdigit() or word in _GATE_STOPWORDS:
+            if len(word) < 2 or word.isdigit() or word in _GATE_STOPWORDS:
                 continue
-            words.add(_stem(word))
+            stem = _stem(word)
+            if stem not in _GATE_STOP_STEMS:
+                words.add(stem)
         return frozenset(words)
 
     def check(self, context: RepositoryContext) -> List[RuleViolation]:
