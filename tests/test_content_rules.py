@@ -2339,6 +2339,48 @@ class TestContentBrokenInternalReferenceRule:
         assert len(violations) == 1
         assert "did you mean 'style\\guide.md'?" in violations[0].message
 
+    @staticmethod
+    def _claude_plugin(root):
+        (root / ".claude-plugin").mkdir()
+        (root / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "demo", "description": "Demo plugin"})
+        )
+        skill = root / "skills" / "review"
+        (skill / "references").mkdir(parents=True)
+        (skill / "pipeline.md").write_text("# Pipeline\n")
+        (root / "scripts").mkdir()
+        (root / "scripts" / "run.sh").write_text("echo run\n")
+        return skill
+
+    def test_claude_path_variables_resolve_from_skill_and_plugin_dirs(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        links = (
+            "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipeline.md) and run\n"
+            "[the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh).\n"
+        )
+        (skill / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n" + links
+        )
+        (skill / "references" / "steps.md").write_text("# Steps\n\n" + links)
+        context = RepositoryContext(temp_dir)
+        assert ContentBrokenInternalReferenceRule().check(context) == []
+
+    def test_missing_claude_path_variable_target_keeps_the_variable(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        content = (
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipline.md).\n"
+        )
+        (skill / "SKILL.md").write_text(content)
+        context = RepositoryContext(temp_dir)
+        rule = ContentBrokenInternalReferenceRule()
+        violations = rule.check(context)
+        assert len(violations) == 1
+        assert "(${CLAUDE_SKILL_DIR}/pipline.md)" in violations[0].message
+        assert "did you mean '${CLAUDE_SKILL_DIR}/pipeline.md'?" in violations[0].message
+        [result] = rule.fix(context, violations)
+        assert result.fixed_content == content.replace("pipline.md", "pipeline.md")
+
 
 class TestContentUnlinkedInternalReferenceRule:
     def test_rule_metadata(self):

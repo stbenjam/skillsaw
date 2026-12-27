@@ -19,6 +19,11 @@ from skillsaw.paths import safe_exists, safe_resolve
 # RFC 3986 scheme, but two-plus characters so ``C:/path`` stays a file path.
 _URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 
+# Claude Code expands these to the skill's and the plugin's directory, so a
+# link that starts with one resolves from that directory, not the file's.
+_SKILL_DIR_VARIABLE = "${CLAUDE_SKILL_DIR}"
+_PLUGIN_ROOT_VARIABLE = "${CLAUDE_PLUGIN_ROOT}"
+
 
 class ContentBrokenInternalReferenceRule(Rule):
     """Detect markdown links pointing to nonexistent files"""
@@ -58,15 +63,28 @@ class ContentBrokenInternalReferenceRule(Rule):
         self._names_by_length: Dict[int, List[str]] = {}
         self._fuzzy_name_cache: Dict[str, Optional[str]] = {}
         violations = []
+        variable_dirs = (
+            (_SKILL_DIR_VARIABLE, self._resolved_dirs(context.skills)),
+            (_PLUGIN_ROOT_VARIABLE, self._resolved_dirs(context.plugins)),
+        )
         for cf in gather_all_content_blocks(context):
             if self._is_in_template_dir(cf.path):
                 continue
             # Usually the file's own directory, but a block whose body is
             # injected elsewhere (a Cursor prompt hook, run from the
             # workspace) resolves its relative links from a different base.
-            link_dir = cf.link_base_dir(root)
+            block_dir = cf.link_base_dir(root)
             for link in cf.markdown.links():
                 target = link.href.strip()
+                link_dir, variable_prefix = block_dir, ""
+                for variable, dirs in variable_dirs:
+                    if target.startswith(variable + "/"):
+                        owner = self._enclosing_dir(cf.path, dirs)
+                        if owner is not None:
+                            link_dir = owner
+                            variable_prefix = variable + "/"
+                            target = target[len(variable_prefix) :]
+                        break
                 # Skip anchors and anything with a URI scheme — not just
                 # http(s)/mailto: Codex skills link connector apps as
                 # ``app://<id>``, and editors/tools use ``vscode://`` and
@@ -106,7 +124,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     # broken references, not paths to probe again unsafely.
                     violations.append(
                         self.violation(
-                            f"Broken internal link: [{link.text}]({target}) — target does not exist",
+                            f"Broken internal link: [{link.text}]({variable_prefix}{target}) — target does not exist",
                             block=cf,
                             line=link.body_line,
                             fixable=False,
@@ -119,7 +137,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                 except ValueError:
                     violations.append(
                         self.violation(
-                            f"Broken internal link: [{link.text}]({target}) — target is outside repository",
+                            f"Broken internal link: [{link.text}]({variable_prefix}{target}) — target is outside repository",
                             block=cf,
                             line=link.body_line,
                             fixable=False,
@@ -128,14 +146,21 @@ class ContentBrokenInternalReferenceRule(Rule):
                     continue
                 if not safe_exists(resolved):
                     suggestion = self._find_similar(root, link_dir, fs_path)
-                    msg = f"Broken internal link: [{link.text}]({target}) — target does not exist"
+                    msg = (
+                        f"Broken internal link: [{link.text}]({variable_prefix}{target})"
+                        " — target does not exist"
+                    )
                     if suggestion:
-                        msg += f" (did you mean '{suggestion}'?)"
+                        msg += f" (did you mean '{variable_prefix}{suggestion}'?)"
                     elif not link.has_dest_span:
                         msg += " (reference-style link — fix the definition manually)"
                     # Keep fix inputs separate from the human message.
                     fix_data = (
-                        {"target": target, "suggestion": suggestion}
+                        {
+                            "target": variable_prefix + target,
+                            "suggestion": suggestion,
+                            "prefix": variable_prefix,
+                        }
                         if suggestion is not None and link.has_dest_span
                         else None
                     )
@@ -149,6 +174,22 @@ class ContentBrokenInternalReferenceRule(Rule):
                         )
                     )
         return violations
+
+    @staticmethod
+    def _resolved_dirs(paths: List[Path]) -> List[Path]:
+        dirs = []
+        for path in paths:
+            resolved = safe_resolve(path)
+            if resolved is not None and resolved.is_dir():
+                dirs.append(resolved)
+        return dirs
+
+    @staticmethod
+    def _enclosing_dir(file_path: Path, dirs: List[Path]) -> Optional[Path]:
+        """The innermost of ``dirs`` that contains ``file_path``, if any."""
+        resolved = safe_resolve(file_path) or file_path
+        owners = [d for d in dirs if resolved.is_relative_to(d)]
+        return max(owners, key=lambda d: len(d.parts), default=None)
 
     @staticmethod
     def _exists_in_repo(root: Path, link_dir: Path, rel_path: str) -> bool:
@@ -252,9 +293,10 @@ class ContentBrokenInternalReferenceRule(Rule):
                 continue
             old_target = v.fix_data.get("target")
             suggestion = v.fix_data.get("suggestion")
-            if not isinstance(old_target, str) or not isinstance(suggestion, str):
+            prefix = v.fix_data.get("prefix", "")
+            if not all(isinstance(value, str) for value in (old_target, suggestion, prefix)):
                 continue
-            fixes_by_file[v.file_path].append((old_target, suggestion, v))
+            fixes_by_file[v.file_path].append((old_target, suggestion, prefix, v))
 
         results: List[AutofixResult] = []
         for fpath, replacements in fixes_by_file.items():
@@ -265,7 +307,7 @@ class ContentBrokenInternalReferenceRule(Rule):
             edits = []
             violations_fixed = []
             used_spans = set()
-            for old_target, suggestion, v in replacements:
+            for old_target, suggestion, prefix, v in replacements:
                 if v.block is None or v.file_line is None:
                     continue
                 # Preserve the exact query and fragment, including empty
@@ -299,7 +341,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     # `](...)` is not parseable markdown — the link would be
                     # silently destroyed. Paths without special characters
                     # pass through unchanged.
-                    dest = quote(suggestion, safe="/")
+                    dest = prefix + quote(suggestion, safe="/")
                     edits.append((link.dest_file_line, span[0], span[1], dest + suffix))
                     violations_fixed.append(v)
                     break

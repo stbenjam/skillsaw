@@ -47,6 +47,10 @@ target carrying an RFC 3986 URI scheme — not just `http(s):` and
 `mailto:`, but also application links like `app://` or `vscode://` —
 are treated as external and never reported.
 
+A target that starts with `${CLAUDE_SKILL_DIR}/` or `${CLAUDE_PLUGIN_ROOT}/`
+resolves from the directory of the skill or plugin that contains the file,
+the way Claude Code expands those variables.
+
 Suggested corrections preserve link labels, titles, queries and anchors. Destinations
 with spaces or parentheses are percent-encoded so the corrected link remains
 valid Markdown. Files edited after the finding was produced are left alone
