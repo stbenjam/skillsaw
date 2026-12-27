@@ -2381,6 +2381,17 @@ class TestContentBrokenInternalReferenceRule:
         [result] = rule.fix(context, violations)
         assert result.fixed_content == content.replace("pipline.md", "pipeline.md")
 
+    def test_reference_style_suggestion_shows_the_variable_as_written(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        (skill / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Follow [the pipeline][pipeline].\n\n"
+            "[pipeline]: ${CLAUDE_SKILL_DIR}/pipline.md\n"
+        )
+        violations = ContentBrokenInternalReferenceRule().check(RepositoryContext(temp_dir))
+        assert len(violations) == 1
+        assert "did you mean '${CLAUDE_SKILL_DIR}/pipeline.md'?" in violations[0].message
+
     def test_project_claude_dir_has_no_plugin_root(self, temp_dir):
         claude = temp_dir / ".claude"
         (claude / "scripts").mkdir(parents=True)

@@ -16,4 +16,6 @@ walkthrough, and [the stage notes](${CLAUDE_SKILL_DIR}/notes:missing.md).
 
 Re-read [the pipeline](${CLAUDE_SKILL_DIR}/pipline.md) before you reply.
 
+When the findings are in, run [the triage job](${CLAUDE_SKILL_DIR}/jobs/triage.md).
+
 [checklist]: ${CLAUDE_SKILL_DIR}/references/steps.md

@@ -5,12 +5,11 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import quote, unquote
 
 from skillsaw.rule import AutofixConfidence, AutofixResult, Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
-from skillsaw.lint_target import LintTarget, PluginNode, SkillNode
 from skillsaw.markdown_doc import file_span, splice
 from skillsaw.rules.builtin.content_analysis import (
     gather_all_content_blocks,
@@ -70,6 +69,7 @@ class ContentBrokenInternalReferenceRule(Rule):
         self._paths_by_name: Optional[Dict[str, List[str]]] = None
         self._names_by_length: Dict[int, List[str]] = {}
         self._fuzzy_name_cache: Dict[str, Optional[str]] = {}
+        self._variable_roots: Optional[Dict[str, Set[str]]] = None
         violations = []
         for cf in gather_all_content_blocks(context):
             if self._is_in_template_dir(cf.path):
@@ -95,7 +95,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     continue
                 if target.startswith("$"):
                     if variable_dirs is None:
-                        variable_dirs = self._variable_dirs(context, cf)
+                        variable_dirs = self._variable_dirs(context, cf.path)
                     owner, variable_prefix = self._expand_variable(target, variable_dirs)
                     link_dir = owner or block_dir
                 # URI queries and fragments are not filesystem path text.
@@ -150,7 +150,9 @@ class ContentBrokenInternalReferenceRule(Rule):
                     suggestion = self._find_similar(root, link_dir, fs_path)
                     msg = f"Broken internal link: [{link.text}]({target}) — target does not exist"
                     if suggestion:
-                        msg += f" (did you mean '{variable_prefix}{suggestion}'?)"
+                        # unquote: a reference-style definition's prefix
+                        # arrives as ``$%7B...%7D``; show it as written.
+                        msg += f" (did you mean '{unquote(variable_prefix)}{suggestion}'?)"
                     elif not link.has_dest_span:
                         msg += " (reference-style link — fix the definition manually)"
                     # Keep fix inputs separate from the human message.
@@ -174,23 +176,40 @@ class ContentBrokenInternalReferenceRule(Rule):
                     )
         return violations
 
-    @staticmethod
-    def _variable_dirs(context: RepositoryContext, block: LintTarget) -> Dict[str, Path]:
-        """Each path variable's expansion for ``block``: its skill and plugin.
+    def _variable_dirs(self, context: RepositoryContext, file_path: Path) -> Dict[str, Path]:
+        """Each path variable's expansion for a file: its innermost skill and plugin.
 
-        The nearest ``SkillNode`` and ``PluginNode`` above the block own it.
-        The project ``.claude/`` directory gets a plugin container in the
-        tree, but Claude Code sets no plugin root for it.
+        Containment, not tree position: a file that ``content-paths`` adds
+        hangs off the tree root even when it lives inside a skill. The
+        project ``.claude/`` directory is in ``context.plugins`` as a content
+        container, but Claude Code sets no plugin root for it.
         """
+        if self._variable_roots is None:
+            self._variable_roots = {
+                _SKILL_DIR_VARIABLE: self._resolved_dirs(context, context.skills),
+                _PLUGIN_ROOT_VARIABLE: self._resolved_dirs(
+                    context,
+                    [p for p in context.plugins if not context.is_project_claude_dir(p)],
+                ),
+            }
         dirs: Dict[str, Path] = {}
-        node = block.parent
-        while node is not None:
-            if isinstance(node, SkillNode):
-                dirs.setdefault(_SKILL_DIR_VARIABLE, node.path)
-            elif isinstance(node, PluginNode) and not context.is_project_claude_dir(node.path):
-                dirs.setdefault(_PLUGIN_ROOT_VARIABLE, node.path)
-            node = node.parent
+        resolved = context.resolve_path(file_path)
+        if resolved is None:
+            return dirs
+        current = str(resolved)
+        while len(dirs) < len(self._variable_roots):
+            parent = os.path.dirname(current)
+            if parent == current:
+                break
+            current = parent
+            for variable, roots in self._variable_roots.items():
+                if variable not in dirs and current in roots:
+                    dirs[variable] = Path(current)
         return dirs
+
+    @staticmethod
+    def _resolved_dirs(context: RepositoryContext, paths: List[Path]) -> Set[str]:
+        return {str(r) for r in map(context.resolve_path, paths) if r is not None}
 
     @staticmethod
     def _expand_variable(target: str, dirs: Dict[str, Path]) -> Tuple[Optional[Path], str]:

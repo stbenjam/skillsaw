@@ -9881,7 +9881,9 @@ class TestMarkdownAstRegressions:
         before = path.read_text()
         _run_fix(repo, "--suggest", "--rule", "content-broken-internal-reference")
         fixed = path.read_text()
-        assert fixed == before.replace("/pipline.md", "/pipeline.md")
+        lines = before.splitlines(keepends=True)
+        lines[16] = lines[16].replace("/pipline.md", "/pipeline.md")
+        assert fixed == "".join(lines)
         _run_fix(repo, "--suggest", "--rule", "content-broken-internal-reference")
         assert path.read_text() == fixed
         after = run_lint(repo, "--rule", "content-broken-internal-reference")
