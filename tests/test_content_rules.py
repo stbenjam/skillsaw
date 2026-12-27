@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from skillsaw.config import LinterConfig
-from skillsaw.context import RepositoryContext
+from skillsaw.context import RepositoryContext, RepositoryType
 from skillsaw.rule import AutofixConfidence, Severity
 from skillsaw.rules.builtin.content_rules import (
     ContentWeakLanguageRule,
@@ -2390,6 +2390,19 @@ class TestContentBrokenInternalReferenceRule:
         )
         violations = ContentBrokenInternalReferenceRule().check(RepositoryContext(temp_dir))
         assert [Path(v.file_path).name for v in violations] == ["release.md"]
+
+    def test_plugin_root_resolves_under_a_forced_codex_type(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        (temp_dir / ".codex-plugin").mkdir()
+        (temp_dir / ".codex-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "demo", "version": "1.0.0", "description": "Demo plugin"})
+        )
+        (skill / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Run [the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh).\n"
+        )
+        context = RepositoryContext(temp_dir, repo_types={RepositoryType.CODEX_PLUGIN})
+        assert ContentBrokenInternalReferenceRule().check(context) == []
 
     def test_reference_style_suggestion_shows_the_variable_as_written(self, temp_dir):
         skill = self._claude_plugin(temp_dir)

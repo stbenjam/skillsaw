@@ -10,6 +10,7 @@ from urllib.parse import quote, unquote
 
 from skillsaw.rule import AutofixConfidence, AutofixResult, Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
+from skillsaw.lint_target import PluginNode, SkillNode
 from skillsaw.markdown_doc import file_span, splice
 from skillsaw.rules.builtin.content_analysis import (
     gather_all_content_blocks,
@@ -179,18 +180,23 @@ class ContentBrokenInternalReferenceRule(Rule):
     def _variable_dirs(self, context: RepositoryContext, file_path: Path) -> Dict[str, Path]:
         """Each path variable's expansion for a file: its innermost skill and plugin.
 
-        Containment, not tree position: a file that ``content-paths`` adds
-        hangs off the tree root even when it lives inside a skill. The
-        project ``.claude/`` directory is in ``context.plugins`` as a content
-        container, but Claude Code sets no plugin root for it, so the walk
-        stops looking for one there rather than reaching an enclosing plugin.
+        The lint tree's skill and plugin nodes say which directories those
+        are, but the file is matched by containment, not tree position: a file
+        that ``content-paths`` adds hangs off the tree root even when it lives
+        inside a skill. The project ``.claude/`` directory gets a plugin node
+        as a content container, but Claude Code sets no plugin root for it, so
+        the walk stops looking for one there rather than reaching an
+        enclosing plugin.
         """
         if self._variable_roots is None:
+            tree = context.lint_tree
+            plugins = [n.path for n in tree.find(PluginNode)]
             self._variable_roots = {
-                _SKILL_DIR_VARIABLE: self._resolved_dirs(context, context.skills),
+                _SKILL_DIR_VARIABLE: self._resolved_dirs(
+                    context, [n.path for n in tree.find(SkillNode)]
+                ),
                 _PLUGIN_ROOT_VARIABLE: self._resolved_dirs(
-                    context,
-                    [p for p in context.plugins if not context.is_project_claude_dir(p)],
+                    context, [p for p in plugins if not context.is_project_claude_dir(p)]
                 ),
             }
         dirs: Dict[str, Optional[Path]] = {}
