@@ -3408,18 +3408,24 @@ class TestContentRepeatedDirectiveRule:
         assert [v.line for v in violations] == [11]
         assert "line 7" in violations[0].message
 
-    def test_wrapped_gate_inside_an_html_block_keeps_its_action(self, temp_dir):
+    def test_inline_code_punctuation_does_not_end_the_gate_sentence(self, temp_dir):
+        """A ';' or '|' inside a code span belongs to the command, so both
+        gates cover all of `git fetch; git push`."""
         (temp_dir / "CLAUDE.md").write_text(
             "# Rules\n\n"
-            "<details>\n"
-            "Ask before running\n"
-            "`pytest` on staging.\n"
-            "</details>\n\n"
-            "## Lint\n\n"
-            "<details>\n"
-            "Wait for approval before running\n"
-            "`ruff check` with autofix.\n"
-            "</details>\n"
+            "Before running `git fetch; git push`, ask first.\n\n"
+            "## Release\n\n"
+            "Get permission before running `git fetch; git push`.\n"
+        )
+        violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
+        assert [v.line for v in violations] == [7]
+
+    def test_angle_bracket_placeholders_stay_in_the_action(self, temp_dir):
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before deleting <branch>.\n\n"
+            "## Files\n\n"
+            "Wait for approval before deleting <file>.\n"
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 

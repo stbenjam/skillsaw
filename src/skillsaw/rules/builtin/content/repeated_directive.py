@@ -105,9 +105,9 @@ _CLAUSE_END_RE = re.compile(r"[.!?;][*_\"')\]]*(?=\s|$)|\s(?:—|–|--)\s|\|")
 # A list marker opening a quoted clause.
 _LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
 
-# An HTML tag around or inside a gate sentence (a raw ``<details>`` block,
-# inline ``<kbd>``) names markup, not the gated action.
-_HTML_TAG_RE = re.compile(r"</?[A-Za-z][^<>]*>")
+# Characters _CLAUSE_END_RE can end a clause on; inside inline code they
+# belong to a command.
+_CODE_PUNCTUATION = frozenset(".!?;|—–-")
 
 # Lines of a hard-wrapped sentence read on each side of a gate phrase.
 _MAX_WRAPPED_LINES = 2
@@ -584,22 +584,36 @@ class ContentRepeatedDirectiveRule(Rule):
         violations: List[RuleViolation] = []
         lines = body.splitlines()
         # A wrapped sentence continues only within its own paragraph, as
-        # the Markdown AST draws it (list items and blockquotes included),
-        # or within a raw HTML block, whose prose CommonMark does not parse.
+        # the Markdown AST draws it (list items and blockquotes included).
         paragraphs: List[Optional[Tuple[int, int]]] = [None] * len(lines)
-        doc = cf.markdown
-        for start0, end0 in (*doc.paragraph_spans(), *doc.html_block_spans()):
+        for start0, end0 in cf.markdown.paragraph_spans():
             for i in range(start0, min(end0, len(lines))):
                 paragraphs[i] = (start0, end0)
+        # Punctuation inside inline code (`git fetch; git push`, `a | b`) is
+        # part of a command, not a sentence end: find clause boundaries on a
+        # copy with it blanked, column for column.
+        delimiters = [list(line) for line in lines]
+        for span in cf.markdown.code_spans():
+            if span.multiline or span.col_start is None or span.col_end is None:
+                continue
+            if not 0 < span.body_line <= len(lines):
+                continue
+            row = delimiters[span.body_line - 1]
+            for col in range(span.col_start, min(span.col_end, len(row))):
+                if row[col] in _CODE_PUNCTUATION:
+                    row[col] = " "
+        boundaries = ["".join(row) for row in delimiters]
         clusters = [(c, False) for c in _DEFAULT_CLUSTERS]
         clusters += [(c, True) for c in self._extra_clusters]
         for cluster, untrusted in clusters:
             try:
                 if untrusted:
                     with regex_timeout(_EXTRA_PATTERN_TIMEOUT):
-                        matches = self._cluster_matches(body, lines, paragraphs, cluster)
+                        matches = self._cluster_matches(
+                            body, lines, boundaries, paragraphs, cluster
+                        )
                 else:
-                    matches = self._cluster_matches(body, lines, paragraphs, cluster)
+                    matches = self._cluster_matches(body, lines, boundaries, paragraphs, cluster)
             except RegexTimeout:
                 violations.append(
                     self.violation(
@@ -673,6 +687,7 @@ class ContentRepeatedDirectiveRule(Rule):
         cls,
         body: str,
         lines: List[str],
+        boundaries: List[str],
         paragraphs: List[Optional[Tuple[int, int]]],
         cluster: _Cluster,
     ) -> List[_ClusterMatch]:
@@ -697,7 +712,7 @@ class ContentRepeatedDirectiveRule(Rule):
                 m = min(found, key=lambda match: match.start())
                 if cluster.gate:
                     before, after = cls._gate_context(
-                        lines, paragraphs[idx], idx, m.start(), m.end()
+                        lines, boundaries, paragraphs[idx], idx, m.start(), m.end()
                     )
                     matches.append(
                         _ClusterMatch(
@@ -706,7 +721,7 @@ class ContentRepeatedDirectiveRule(Rule):
                             _LIST_MARKER_RE.sub(
                                 "", " ".join((before + m.group() + after).split())
                             ).strip("*_ "),
-                            cls._action_words(_HTML_TAG_RE.sub(" ", before + " " + after)),
+                            cls._action_words(before + " " + after),
                         )
                     )
                 else:
@@ -716,6 +731,7 @@ class ContentRepeatedDirectiveRule(Rule):
     @staticmethod
     def _gate_context(
         lines: List[str],
+        boundaries: List[str],
         paragraph: Optional[Tuple[int, int]],
         idx: int,
         start: int,
@@ -725,27 +741,30 @@ class ContentRepeatedDirectiveRule(Rule):
 
         Follows a hard-wrapped sentence up to ``_MAX_WRAPPED_LINES`` lines
         each way, stopping at a sentence end or the edge of the line's
-        *paragraph* (or raw HTML block); any other line is read alone.
+        *paragraph*; any other line is read alone. Sentence ends are found
+        in *boundaries*, the lines with inline-code punctuation blanked.
         """
         first, last = paragraph if paragraph is not None else (idx, idx + 1)
         line = lines[idx]
         before = line[:start]
-        ends = list(_CLAUSE_END_RE.finditer(before))
+        ends = list(_CLAUSE_END_RE.finditer(boundaries[idx][:start]))
         if ends:
             before = before[ends[-1].end() :]
         else:
-            for prev in lines[max(first, idx - _MAX_WRAPPED_LINES) : idx][::-1]:
-                ends = list(_CLAUSE_END_RE.finditer(prev))
+            for prev_idx in range(idx - 1, max(first, idx - _MAX_WRAPPED_LINES) - 1, -1):
+                prev = lines[prev_idx]
+                ends = list(_CLAUSE_END_RE.finditer(boundaries[prev_idx]))
                 before = (prev[ends[-1].end() :] if ends else prev) + " " + before
                 if ends:
                     break
         after = line[end:]
-        m = _CLAUSE_END_RE.search(after)
+        m = _CLAUSE_END_RE.search(boundaries[idx][end:])
         if m:
             after = after[: m.start()]
         else:
-            for nxt in lines[idx + 1 : min(last, idx + 1 + _MAX_WRAPPED_LINES)]:
-                m = _CLAUSE_END_RE.search(nxt)
+            for nxt_idx in range(idx + 1, min(last, idx + 1 + _MAX_WRAPPED_LINES)):
+                nxt = lines[nxt_idx]
+                m = _CLAUSE_END_RE.search(boundaries[nxt_idx])
                 after += " " + (nxt[: m.start()] if m else nxt)
                 if m:
                     break
