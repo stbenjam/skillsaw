@@ -1,0 +1,8 @@
+{
+  "name": "review-tools",
+  "description": "Code review helpers that walk a pipeline and run a lint script",
+  "version": "1.0.0",
+  "author": {
+    "name": "Review Tools Maintainers"
+  }
+}

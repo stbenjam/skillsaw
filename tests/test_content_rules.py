@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from skillsaw.config import LinterConfig
-from skillsaw.context import RepositoryContext
+from skillsaw.context import RepositoryContext, RepositoryType
 from skillsaw.rule import AutofixConfidence, Severity
 from skillsaw.rules.builtin.content_rules import (
     ContentWeakLanguageRule,
@@ -2338,6 +2338,101 @@ class TestContentBrokenInternalReferenceRule:
         violations = ContentBrokenInternalReferenceRule().check(context)
         assert len(violations) == 1
         assert "did you mean 'style\\guide.md'?" in violations[0].message
+
+    @staticmethod
+    def _claude_plugin(root):
+        (root / ".claude-plugin").mkdir()
+        (root / ".claude-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "demo", "description": "Demo plugin"})
+        )
+        skill = root / "skills" / "review"
+        (skill / "references").mkdir(parents=True)
+        (skill / "pipeline.md").write_text("# Pipeline\n")
+        (root / "scripts").mkdir()
+        (root / "scripts" / "run.sh").write_text("echo run\n")
+        return skill
+
+    def test_claude_path_variables_resolve_from_skill_and_plugin_dirs(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        links = (
+            "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipeline.md) and run\n"
+            "[the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh).\n"
+        )
+        (skill / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n" + links
+        )
+        (skill / "references" / "steps.md").write_text("# Steps\n\n" + links)
+        context = RepositoryContext(temp_dir)
+        assert ContentBrokenInternalReferenceRule().check(context) == []
+
+    def test_missing_claude_path_variable_target_keeps_the_variable(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        content = (
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipline.md).\n"
+        )
+        (skill / "SKILL.md").write_text(content)
+        context = RepositoryContext(temp_dir)
+        rule = ContentBrokenInternalReferenceRule()
+        violations = rule.check(context)
+        assert len(violations) == 1
+        assert "(${CLAUDE_SKILL_DIR}/pipline.md)" in violations[0].message
+        assert "did you mean '${CLAUDE_SKILL_DIR}/pipeline.md'?" in violations[0].message
+        [result] = rule.fix(context, violations)
+        assert result.fixed_content == content.replace("pipline.md", "pipeline.md")
+
+    def test_project_claude_dir_inside_a_plugin_has_no_plugin_root(self, temp_dir):
+        self._claude_plugin(temp_dir)
+        (temp_dir / ".claude" / "commands").mkdir(parents=True)
+        (temp_dir / ".claude" / "commands" / "release.md").write_text(
+            "---\ndescription: Cut a release\n---\n\n"
+            "Run [the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh) first.\n"
+        )
+        violations = ContentBrokenInternalReferenceRule().check(RepositoryContext(temp_dir))
+        assert [Path(v.file_path).name for v in violations] == ["release.md"]
+
+    def test_plugin_root_resolves_under_a_forced_codex_type(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        (temp_dir / ".codex-plugin").mkdir()
+        (temp_dir / ".codex-plugin" / "plugin.json").write_text(
+            json.dumps({"name": "demo", "version": "1.0.0", "description": "Demo plugin"})
+        )
+        (skill / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Run [the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh).\n"
+        )
+        context = RepositoryContext(temp_dir, repo_types={RepositoryType.CODEX_PLUGIN})
+        assert ContentBrokenInternalReferenceRule().check(context) == []
+
+    def test_reference_style_suggestion_shows_the_variable_as_written(self, temp_dir):
+        skill = self._claude_plugin(temp_dir)
+        (skill / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Follow [the pipeline][pipeline].\n\n"
+            "[pipeline]: ${CLAUDE_SKILL_DIR}/pipline.md\n"
+        )
+        violations = ContentBrokenInternalReferenceRule().check(RepositoryContext(temp_dir))
+        assert len(violations) == 1
+        assert "did you mean '${CLAUDE_SKILL_DIR}/pipeline.md'?" in violations[0].message
+
+    def test_project_claude_dir_has_no_plugin_root(self, temp_dir):
+        claude = temp_dir / ".claude"
+        (claude / "scripts").mkdir(parents=True)
+        (claude / "scripts" / "run.sh").write_text("echo run\n")
+        (claude / "skills" / "review").mkdir(parents=True)
+        (claude / "skills" / "review" / "pipeline.md").write_text("# Pipeline\n")
+        (claude / "skills" / "review" / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipeline.md) and run\n"
+            "[the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh).\n"
+        )
+        context = RepositoryContext(temp_dir)
+        violations = ContentBrokenInternalReferenceRule().check(context)
+        assert len(violations) == 1
+        assert violations[0].message.startswith(
+            "Broken internal link: [the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh)"
+            " — target does not exist"
+        )
 
 
 class TestContentUnlinkedInternalReferenceRule:
