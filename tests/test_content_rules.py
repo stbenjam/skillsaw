@@ -3393,6 +3393,21 @@ class TestContentRepeatedDirectiveRule:
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 
+    def test_actionless_earlier_gate_is_skipped_not_matched(self, temp_dir):
+        """An earlier 'Wait for approval.' names no action: a later gate is
+        compared past it, against the gates that do name one."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Show the plan. Wait for approval.\n\n"
+            "## Data\n\n"
+            "Ask before dropping database tables.\n\n"
+            "## Cleanup\n\n"
+            "Get approval before you drop database tables.\n"
+        )
+        violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
+        assert [v.line for v in violations] == [11]
+        assert "line 7" in violations[0].message
+
     def test_wrapped_gate_inside_an_html_block_keeps_its_action(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
             "# Rules\n\n"
