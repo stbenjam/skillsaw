@@ -11,15 +11,33 @@ The rule detects two forms of repetition within a single file:
 
 - **Repeated directives** — two imperative lines that are identical or
   nearly identical after normalization (markdown stripped, lowercased).
-- **Restated policies** — two different lines that match the same
-  phrase cluster (such as the built-in `approval` cluster: "ask first/before",
-  "wait for approval", "confirm before", or "do not proceed without approval").
+- **Restated approval gates** — two lines that put an approval gate
+  ("ask first/before", "wait for approval", "confirm before", "do not
+  proceed without approval") on the same action, such as "Ask before
+  force-pushing to a shared branch" and "Get explicit approval before you
+  force-push a shared branch".
+- **Restated policies** — two different lines that match one of your
+  `extra-clusters`.
+
+An approval gate covers the action its sentence names. The rule compares
+the content words of the sentence around each gate phrase (following a
+hard-wrapped sentence onto the next lines). It reports a gate only when it
+shares at least half of the shorter action's words with an earlier gate,
+and at least two words unless that action is a single word. Gates on
+different actions ("ask before force-pushing", "wait for approval before
+deleting production data") are separate gates, and keeping each one inline
+at its risky step is good practice. A gate whose sentence names no action
+("Wait for approval.") gates the step around it and is never compared.
+
+An `extra-clusters` entry declares that its patterns *are* the policy, so
+any two lines that match one cluster are reported, whatever else the
+lines say.
 
 Directives are compared line by line across sections within a file. Both forms
 report at **info**: deciding whether two similar instructions are redundant
 or intentionally distinct is a developer choice, so the rule surfaces the
 opportunity without failing a build. You can raise `severity` to `warning` or
-`error` in `.skillsaw.yaml` for stricter enforcement; phrase cluster
+`error` in `.skillsaw.yaml` for stricter enforcement; gate and cluster
 restatements stay at info.
 
 Intentional parallel structures (such as neighboring list items, parameterized code
@@ -31,7 +49,7 @@ This differs from neighboring rules: `content-instruction-drift` compares whole 
 
 ## Examples
 
-**Bad (one directive stated twice, one policy stated two ways):**
+**Bad (one directive stated twice, one gate stated two ways):**
 
 ```markdown
 ## Testing
@@ -41,27 +59,28 @@ This differs from neighboring rules: `content-instruction-drift` compares whole 
 - Run `make test` before every push.
 - Ask before force-pushing to a shared branch.
 
-## Cleanup
-- Wait for approval before deleting production data.
+## Recovery
+- Get explicit approval before you force-push a shared branch.
 ```
 
-**Good (each instruction and policy stated once):**
+**Good (each instruction stated once; one gate per risky action):**
 
 ```markdown
 ## Testing
 - Run `make test` before every push (this covers releases too).
 
-## Approvals
-- Ask before force-pushing to a shared branch or deleting
-  production data.
+## Releases
+- Ask before force-pushing to a shared branch.
+
+## Cleanup
+- Wait for approval before deleting production data.
 ```
 
 ## How to fix
 
 1. Keep the statement in the most load-bearing location (usually the
    dedicated section) and delete the other occurrences.
-2. If the repeats were scoped differently ("ask before X", "ask before
-   Y"), merge them into one policy statement listing the cases.
+2. For a restated gate, keep it at the step where the action happens.
 3. If two sections genuinely need the reminder, make one of them a
    short pointer to the other instead of a restatement.
 
@@ -75,12 +94,14 @@ rules:
     min-directive-words: 5       # ignore directives shorter than this
     min-line-distance: 4         # don't compare directives closer than this
     similarity-max-directives: 1500  # cap on directives entering pairwise comparison
+    gate-action-overlap: 0.75    # (0-1]; higher = gates must share more of their action
     extra-clusters:              # project-specific restatement clusters
       deploy-source:
         - '\b(?:deploy|ship)\s+(?:only|exclusively)\b'
 ```
 
-`similarity-max-directives` caps the number of directives evaluated per file (default 1500).
+`similarity-max-directives` caps the number of directives evaluated per file (default 1500),
+and the number of gate or cluster matches compared per file.
 Raise this setting if you maintain exceptionally large instruction files.
 
 Suppress an intentional repeat (e.g. a safety-critical reminder you

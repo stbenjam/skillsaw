@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
-from typing import Any, Dict, List, Tuple
+from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from skillsaw.rule import Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
@@ -52,11 +52,25 @@ _HTML_FENCE_OPEN_RE = re.compile(r"^(`{3,}|~{3,})")
 # config regexes run against untrusted bodies with a backtracking engine).
 _EXTRA_PATTERN_TIMEOUT = 2.0
 
-# Phrase clusters where different wordings state the same policy. Two
-# different lines matching the same cluster restate one rule and should
-# be consolidated into a single statement.
-_DEFAULT_CLUSTERS: List[Tuple[str, List[re.Pattern]]] = [
-    (
+
+@dataclass(frozen=True)
+class _Cluster:
+    """Phrasings that express one policy.
+
+    A *gate* cluster's phrases ("ask before", "wait for approval") name a
+    check in front of an action, not a policy on their own: "ask before
+    force-pushing" and "ask before deleting data" are two gates.  Its
+    matches are restatements only when the actions they gate overlap.
+    Any two matches of a non-gate cluster restate its one policy.
+    """
+
+    name: str
+    patterns: List[re.Pattern]
+    gate: bool = False
+
+
+_DEFAULT_CLUSTERS: List[_Cluster] = [
+    _Cluster(
         "approval",
         [
             re.compile(p, re.IGNORECASE)
@@ -78,8 +92,67 @@ _DEFAULT_CLUSTERS: List[Tuple[str, List[re.Pattern]]] = [
                 r"\bdo\s+not\s+proceed\s+without\s+(?:approval|confirmation|asking)\b",
             )
         ],
+        gate=True,
     ),
 ]
+
+# Where the sentence around a gate phrase ends: terminal punctuation
+# (closing emphasis, quotes or brackets may follow) before whitespace, a
+# spaced dash, or a table-cell pipe.  Not a colon — "Before deploying:
+# ask first" keeps its action.
+_CLAUSE_END_RE = re.compile(r"[.!?;][*_\"')\]]*(?=\s|$)|\s(?:—|–|--)\s|\|")
+
+# A list marker opening a quoted clause.
+_LIST_MARKER_RE = re.compile(r"^(?:[-*+]|\d+[.)])\s+")
+
+# A line opening a new block (blank, list item, heading, quote, table,
+# HTML) — a wrapped sentence does not continue across one.
+_BLOCK_START_RE = re.compile(r"\s*(?:$|[-*+]\s|\d+[.)]\s|[#>|<])")
+
+# Lines of a hard-wrapped sentence read on each side of a gate phrase.
+_MAX_WRAPPED_LINES = 2
+
+# Function words and approval vocabulary carry no information about
+# which action a gate covers.
+_GATE_STOPWORDS = frozenset("""
+    a an the and or but nor so if then than that this these those it its
+    they them their there here to of in on at by for from with without
+    into onto over under about as via per is are was were be been being am
+    do does did done has have had having will would shall should can could
+    may might must not no never always only also just again each every any
+    all some such other more most both either you your we our us me my who
+    which what when where how user users human approval approve approved
+    confirmation confirm confirmed permission ask asking asked wait waiting
+    first before after explicit explicitly yes
+    """.split())
+
+
+def _stem(word: str) -> str:
+    """Strip one common English suffix and a trailing 'e' or doubled
+    consonant, keeping at least three letters."""
+    if word.endswith("ies") and len(word) > 4:
+        return word[:-3] + "y"
+    if not word.endswith("ss"):
+        for suffix in ("ing", "ed", "es", "s"):
+            if word.endswith(suffix) and len(word) - len(suffix) >= 3:
+                word = word[: -len(suffix)]
+                break
+    if len(word) > 3 and (word.endswith("e") or (word[-1] == word[-2] and word[-1] not in "aeiou")):
+        word = word[:-1]
+    return word
+
+
+@dataclass(frozen=True)
+class _ClusterMatch:
+    """A line matching a cluster phrase."""
+
+    body_line: int
+    phrase: str
+    # Gate clusters only: the sentence around the phrase, and the stemmed
+    # content words of that sentence outside the phrase — the action it
+    # gates.
+    clause: str = ""
+    action: FrozenSet[str] = frozenset()
 
 
 @dataclass
@@ -111,6 +184,7 @@ class ContentRepeatedDirectiveRule(Rule):
     # adversarial inputs whose word-multiset overlap defeats the
     # quick_ratio prefilter.
     _DEFAULT_MAX_DIRECTIVES = 1500
+    _DEFAULT_GATE_OVERLAP = 0.5
 
     config_schema = {
         "similarity-threshold": {
@@ -147,7 +221,17 @@ class ContentRepeatedDirectiveRule(Rule):
                 "Maximum number of directives per file entering pairwise "
                 "similarity comparison; directives beyond the cap are still "
                 "checked for exact repeats (a linear scan) but skip the "
-                "quadratic near-duplicate stage"
+                "quadratic near-duplicate stage; the same cap bounds the "
+                "cluster matches per file compared against each other"
+            ),
+        },
+        "gate-action-overlap": {
+            "type": "float",
+            "default": _DEFAULT_GATE_OVERLAP,
+            "description": (
+                "Share (0-1] of the shorter gated action's content words two "
+                "approval gates must have in common to count as one gate "
+                "stated twice; gates on unrelated actions never fire"
             ),
         },
         "extra-clusters": {
@@ -155,9 +239,9 @@ class ContentRepeatedDirectiveRule(Rule):
             "default": {},
             "description": (
                 "Additional phrase clusters keyed by cluster name, each a "
-                "list of regex patterns that express the same policy; two "
+                "list of regex patterns that express the same policy; any two "
                 "different lines matching one cluster are flagged as "
-                "restatements"
+                "restatements, whatever else the lines say"
             ),
         },
     }
@@ -215,9 +299,22 @@ class ContentRepeatedDirectiveRule(Rule):
                 f"be at least 2, got {max_directives}"
             )
         self._max_directives = max_directives
+
+        overlap = self.setting("gate-action-overlap")
+        if not isinstance(overlap, (int, float)) or isinstance(overlap, bool):
+            raise ValueError(
+                f"'gate-action-overlap' for rule '{self.rule_id}' must be a "
+                f"number, got {type(overlap).__name__}"
+            )
+        if not 0 < overlap <= 1:
+            raise ValueError(
+                f"'gate-action-overlap' for rule '{self.rule_id}' must be "
+                f"greater than 0 and at most 1, got {overlap}"
+            )
+        self._gate_overlap = float(overlap)
         self._extra_clusters = self._parse_extra_clusters()
 
-    def _parse_extra_clusters(self) -> List[Tuple[str, List[re.Pattern]]]:
+    def _parse_extra_clusters(self) -> List[_Cluster]:
         raw = self.config.get("extra-clusters")
         if raw is None:
             raw = {}
@@ -226,7 +323,7 @@ class ContentRepeatedDirectiveRule(Rule):
                 f"'extra-clusters' for rule '{self.rule_id}' must be a mapping "
                 f"of cluster name to a list of patterns, got {type(raw).__name__}"
             )
-        clusters: List[Tuple[str, List[re.Pattern]]] = []
+        clusters: List[_Cluster] = []
         for name, patterns in raw.items():
             if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
                 raise ValueError(
@@ -243,7 +340,7 @@ class ContentRepeatedDirectiveRule(Rule):
                         f"'{self.rule_id}': {err}"
                     ) from err
             if compiled:
-                clusters.append((name, compiled))
+                clusters.append(_Cluster(name, compiled))
         return clusters
 
     @property
@@ -476,60 +573,95 @@ class ContentRepeatedDirectiveRule(Rule):
         self, cf: ContentBlock, body: str, reported: set
     ) -> List[RuleViolation]:
         violations: List[RuleViolation] = []
-        untrusted_names = {name for name, _ in self._extra_clusters}
-        for name, patterns in list(_DEFAULT_CLUSTERS) + self._extra_clusters:
-            tuples = [(p,) for p in patterns]
+        lines = body.splitlines()
+        clusters = [(c, False) for c in _DEFAULT_CLUSTERS]
+        clusters += [(c, True) for c in self._extra_clusters]
+        for cluster, untrusted in clusters:
             try:
-                if name in untrusted_names:
+                if untrusted:
                     with regex_timeout(_EXTRA_PATTERN_TIMEOUT):
-                        matches = self._cluster_matches(body, tuples)
+                        matches = self._cluster_matches(body, lines, cluster)
                 else:
-                    matches = self._cluster_matches(body, tuples)
+                    matches = self._cluster_matches(body, lines, cluster)
             except RegexTimeout:
                 violations.append(
                     self.violation(
-                        f"Skipped cluster '{name}' (exceeded "
+                        f"Skipped cluster '{cluster.name}' (exceeded "
                         f"{_EXTRA_PATTERN_TIMEOUT:g}s budget — possible "
                         f"catastrophic backtracking)",
                         block=cf,
                     )
                 )
                 continue
-            if len(matches) < 2:
-                continue
-            first_line, first_phrase = matches[0]
-            for line_num, phrase in matches[1:]:
-                if line_num in reported:
+            # Bound the pairwise gate comparison like the similarity stage.
+            matches = matches[: self._max_directives]
+            for j in range(1, len(matches)):
+                match = matches[j]
+                if match.body_line in reported:
                     continue
-                # INFO, not the rule severity: cluster matches in long
-                # workflow files are often step-scoped ("this step requires
-                # confirmation" for two different steps) rather than one
-                # blanket policy stated twice — worth a look, not a defect.
-                violations.append(
-                    self.violation(
-                        f"'{phrase}' restates the {name} policy already "
-                        f"stated at line {cf.file_line(first_line)} "
-                        f"('{first_phrase}') — state the policy once",
-                        block=cf,
-                        line=line_num,
-                        severity=Severity.INFO,
+                earlier = self._restated(cluster, match, matches[:j])
+                if earlier is None:
+                    continue
+                if cluster.gate:
+                    message = (
+                        f"'{self._truncate(match.clause)}' restates the "
+                        f"{cluster.name} gate already stated at line "
+                        f"{cf.file_line(earlier.body_line)} "
+                        f"('{self._truncate(earlier.clause)}') — state each gate once"
                     )
+                else:
+                    message = (
+                        f"'{match.phrase}' restates the {cluster.name} policy already "
+                        f"stated at line {cf.file_line(earlier.body_line)} "
+                        f"('{earlier.phrase}') — state the policy once"
+                    )
+                # INFO, not the rule severity: whether two statements are
+                # one policy or two deliberately scoped ones is a judgement
+                # call — worth a look, not a defect.
+                violations.append(
+                    self.violation(message, block=cf, line=match.body_line, severity=Severity.INFO)
                 )
-                reported.add(line_num)
+                reported.add(match.body_line)
         return violations
 
-    @staticmethod
-    def _cluster_matches(body: str, tuples: List[tuple]) -> List[Tuple[int, str]]:
-        """(body line, matched phrase) for lines matching any cluster pattern.
+    def _restated(
+        self, cluster: _Cluster, match: _ClusterMatch, earlier: List[_ClusterMatch]
+    ) -> Optional[_ClusterMatch]:
+        """The first earlier match that *match* restates, if any.
 
-        One match per line — a line restating a policy twice is still one
-        statement of it.
+        Any earlier match of a non-gate cluster states the same policy.
+        A gate restates an earlier gate only when their gated actions
+        share at least ``gate-action-overlap`` of the shorter action's
+        words — and two of them unless that action is one word, so one
+        shared incidental word ("run", "file") is not enough.  A gate whose
+        sentence names no action ("Wait for approval.") is not compared:
+        it gates whatever the step around it does.
         """
-        active = patterns_matching_anywhere(body, tuples)
+        if not cluster.gate:
+            return earlier[0]
+        action = match.action
+        if not action:
+            return None
+        for other in earlier:
+            if not other.action:
+                continue
+            shared = len(action & other.action)
+            shorter = min(len(action), len(other.action))
+            if shared >= min(2, shorter) and shared >= self._gate_overlap * shorter:
+                return other
+        return None
+
+    @classmethod
+    def _cluster_matches(
+        cls, body: str, lines: List[str], cluster: _Cluster
+    ) -> List[_ClusterMatch]:
+        """One match per line — a line restating a policy twice is still
+        one statement of it."""
+        active = patterns_matching_anywhere(body, [(p,) for p in cluster.patterns])
         if not active:
             return []
-        matches: List[Tuple[int, str]] = []
-        for line_num, line in enumerate(body.splitlines(), 1):
+        matches: List[_ClusterMatch] = []
+        for idx, line in enumerate(lines):
             # A heading naming a policy section ("### Require Explicit
             # Approval") is not a statement of the policy, and an HTML
             # comment (suppression directives, commented-out prose) is
@@ -539,10 +671,77 @@ class ContentRepeatedDirectiveRule(Rule):
                 continue
             for (pattern,) in active:
                 m = pattern.search(line)
-                if m:
-                    matches.append((line_num, m.group()))
-                    break
+                if not m:
+                    continue
+                if cluster.gate:
+                    before, after = cls._gate_context(lines, idx, m.start(), m.end())
+                    matches.append(
+                        _ClusterMatch(
+                            idx + 1,
+                            m.group(),
+                            _LIST_MARKER_RE.sub(
+                                "", " ".join((before + m.group() + after).split())
+                            ).strip("*_ "),
+                            cls._action_words(before + " " + after),
+                        )
+                    )
+                else:
+                    matches.append(_ClusterMatch(idx + 1, m.group()))
+                break
         return matches
+
+    @staticmethod
+    def _gate_context(lines: List[str], idx: int, start: int, end: int) -> Tuple[str, str]:
+        """Text of the gate phrase's sentence before and after the phrase.
+
+        Follows a hard-wrapped sentence up to ``_MAX_WRAPPED_LINES`` lines
+        each way, stopping at a sentence end or a block boundary.
+        """
+        line = lines[idx]
+        before = line[:start]
+        ends = list(_CLAUSE_END_RE.finditer(before))
+        if ends:
+            before = before[ends[-1].end() :]
+        else:
+            cur = idx
+            for _ in range(_MAX_WRAPPED_LINES):
+                if cur == 0 or _BLOCK_START_RE.match(lines[cur]):
+                    break
+                prev = lines[cur - 1]
+                stripped = prev.lstrip()
+                if not stripped or stripped.startswith(("#", "|", "<")):
+                    break
+                ends = list(_CLAUSE_END_RE.finditer(prev))
+                before = (prev[ends[-1].end() :] if ends else prev) + " " + before
+                if ends:
+                    break
+                cur -= 1
+        after = line[end:]
+        m = _CLAUSE_END_RE.search(after)
+        if m:
+            after = after[: m.start()]
+        else:
+            for nxt in lines[idx + 1 : idx + 1 + _MAX_WRAPPED_LINES]:
+                if _BLOCK_START_RE.match(nxt):
+                    break
+                m = _CLAUSE_END_RE.search(nxt)
+                after += " " + (nxt[: m.start()] if m else nxt)
+                if m:
+                    break
+        return before, after
+
+    @staticmethod
+    def _action_words(text: str) -> FrozenSet[str]:
+        """Content words of *text*, lightly stemmed so inflections of one
+        verb or noun compare equal ('deleting' / 'delete', 'branches' /
+        'branch')."""
+        words = set()
+        for word in _WORD_RE.findall(text.lower()):
+            word = word.strip("'")
+            if len(word) < 3 or word.isdigit() or word in _GATE_STOPWORDS:
+                continue
+            words.add(_stem(word))
+        return frozenset(words)
 
     def check(self, context: RepositoryContext) -> List[RuleViolation]:
         violations: List[RuleViolation] = []

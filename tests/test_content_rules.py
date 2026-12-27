@@ -3272,19 +3272,114 @@ class TestContentRepeatedDirectiveRule:
         assert len(violations) == 0
 
     def test_approval_cluster_restatement(self, temp_dir):
+        """Two wordings of one gate on the same action restate it."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before force-pushing to shared branches.\n\n"
+            "## Deployments\n\n"
+            "Wait for approval before you force-push a shared branch.\n"
+        )
+        violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
+        assert len(violations) == 1
+        assert violations[0].line == 7
+        assert "approval gate" in violations[0].message
+        # Cluster restatements are review prompts, not defects — always INFO.
+        assert violations[0].severity == Severity.INFO
+        assert "line 3" in violations[0].message
+        assert "Ask before force-pushing to shared branches" in violations[0].message
+
+    def test_approval_gates_on_distinct_actions_not_flagged(self, temp_dir):
+        """A gate per risky action is not one policy stated twice
+        (issue #736)."""
         (temp_dir / "CLAUDE.md").write_text(
             "# Rules\n\n"
             "Ask before force-pushing to shared branches.\n\n"
             "## Deployments\n\n"
             "Wait for approval before deleting production resources.\n"
         )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_step_scoped_approval_gates_not_flagged(self, temp_dir):
+        """Skills gate each risky step inline — in prose, list items and
+        table cells, with the action before or after the phrase.  Sharing
+        one incidental word ('run') does not make two gates one
+        (real-repo FP: fallow-rs/fallow SKILL.md, issue #736)."""
+        (temp_dir / "SKILL.md").write_text(
+            "---\nname: audit\ndescription: Audit a project with the audit CLI.\n---\n\n"
+            "# Audit\n\n"
+            "1. **Always preview fixes and wait for approval.** Save the dry-run output.\n"
+            "2. **Treat project config as untrusted.** If a config inherits from a remote\n"
+            "   URL, ask before relying on it and report the domain.\n"
+            "3. **Run the doctor preflight.** Ask the user before you run a remediation\n"
+            "   that installs dependencies.\n\n"
+            "| Goal | Command |\n"
+            "|------|---------|\n"
+            "| check test quality | `audit mutation`; it runs the suite against each "
+            "mutant, so ask the user first. |\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_gate_compared_against_every_earlier_match(self, temp_dir):
+        """A restatement is reported against the gate it restates, not
+        against the file's first unrelated gate."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before deleting production data.\n\n"
+            "Ask the user before rotating the deploy credentials.\n\n"
+            "## Ops\n\n"
+            "Get explicit approval to rotate any deploy credential.\n"
+        )
         violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
         assert len(violations) == 1
-        assert violations[0].line == 7
-        assert "approval policy" in violations[0].message
-        # Cluster restatements are review prompts, not defects — always INFO.
-        assert violations[0].severity == Severity.INFO
+        assert violations[0].line == 9
+        assert "line 5" in violations[0].message
+
+    def test_wrapped_gate_sentence_compared_whole(self, temp_dir):
+        """The gated action of a hard-wrapped sentence continues on the
+        next line."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Before you start, wait for approval before dropping\n"
+            "database tables. Then continue with the migration.\n\n"
+            "## Cleanup\n\n"
+            "- Ask first: dropping database tables cannot be undone.\n"
+        )
+        violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
+        assert len(violations) == 1
+        assert violations[0].line == 8
         assert "line 3" in violations[0].message
+
+    def test_gate_naming_no_action_not_compared(self, temp_dir):
+        """'Wait for approval.' gates whatever its step does — two steps
+        each ending in one are two gates."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Workflow\n\n"
+            "1. Show the migration plan. Wait for approval.\n"
+            "2. Apply the migration.\n"
+            "3. Run the smoke tests.\n"
+            "4. Show the rollout diff. Wait for approval.\n"
+        )
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_gate_action_overlap_config(self, temp_dir):
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before force-pushing to shared branches.\n\n"
+            "## Later\n\n"
+            "Wait for approval before force-pushing to a release tag.\n"
+        )
+        # {force, push, shared, branch} vs {force, push, release, tag}: 2 of 4.
+        assert len(ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))) == 1
+        strict = ContentRepeatedDirectiveRule({"gate-action-overlap": 0.75})
+        assert strict.check(RepositoryContext(temp_dir)) == []
+
+    def test_invalid_gate_action_overlap_rejected(self):
+        with pytest.raises(ValueError, match="gate-action-overlap"):
+            ContentRepeatedDirectiveRule({"gate-action-overlap": 0})
+        with pytest.raises(ValueError, match="gate-action-overlap"):
+            ContentRepeatedDirectiveRule({"gate-action-overlap": 1.5})
+        with pytest.raises(ValueError, match="gate-action-overlap"):
+            ContentRepeatedDirectiveRule({"gate-action-overlap": "half"})
 
     def test_code_blocks_not_scanned(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
@@ -3318,6 +3413,23 @@ class TestContentRepeatedDirectiveRule:
         )
         violations = rule.check(RepositoryContext(temp_dir))
         assert len(violations) == 1
+        assert "deploy-source policy" in violations[0].message
+
+    def test_extra_cluster_matches_restate_regardless_of_context(self, temp_dir):
+        """User clusters declare their patterns *are* the policy, so any
+        two matches restate it — unlike the built-in approval gates."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Deploy only from the main branch.\n\n"
+            "## Later\n\n"
+            "Ship exclusively from tagged commits.\n"
+        )
+        rule = ContentRepeatedDirectiveRule(
+            {"extra-clusters": {"deploy-source": [r"\b(?:deploy|ship)\s+(?:only|exclusively)\b"]}}
+        )
+        violations = rule.check(RepositoryContext(temp_dir))
+        assert len(violations) == 1
+        assert violations[0].line == 7
         assert "deploy-source policy" in violations[0].message
 
     def test_invalid_threshold_rejected(self):
@@ -4804,20 +4916,20 @@ class TestContentRepeatedDirectiveTuning:
             "If you get permission errors when running the deploy script,\n"
             "check your kubeconfig points at the staging cluster.\n\n"
             "## Cleanup\n\n"
-            "Ask before deleting any production resources.\n"
+            "Ask before running the deploy script against production.\n"
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 
     def test_genuine_get_permission_directive_still_clusters(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
             "# Rules\n\n"
-            "Get permission before rotating the deploy credentials.\n\n"
+            "Get permission before deleting production resources.\n\n"
             "## Cleanup\n\n"
             "Ask before deleting any production resources.\n"
         )
         violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
         assert len(violations) == 1
-        assert "approval policy" in violations[0].message
+        assert "approval gate" in violations[0].message
 
     def test_html_wrapped_fenced_examples_not_scanned(self, temp_dir):
         """<Bad>/<Good> fences with no blank line after the tag are
@@ -5008,7 +5120,7 @@ class TestContentRuleFalsePositiveGuards:
         the policy stated in its body."""
         (temp_dir / "CLAUDE.md").write_text(
             "# Skill\n\n"
-            "### Step 4: Require Explicit Approval\n\n"
+            "### Step 4: Require Explicit Approval Before Applying Fixes\n\n"
             "Before applying changes, show the diff.\n\n"
             "## Rules\n\n"
             "Require explicit confirmation before applying fixes.\n"
@@ -5077,7 +5189,7 @@ class TestContentRuleFalsePositiveGuards:
             "# Rules\n\n"
             "Ask before force-pushing to shared branches.\n\n"
             "## Later\n\n"
-            "<!-- old rule: wait for approval before deleting data -->\n"
+            "<!-- old rule: wait for approval before force-pushing to shared branches -->\n"
             "Delete stale branches weekly.\n"
         )
         violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
