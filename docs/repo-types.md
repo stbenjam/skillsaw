@@ -196,6 +196,12 @@ Semantic Versioning, and compare a local npm package's `mcpName` with the
 `server.json` `name`. The npm check never queries a package registry; an
 external package with no matching local `package.json` is left alone.
 
+Only the `package.json` files that the npm check can tie to a `server.json`
+count as Registry npm packages: the package boundaries enclosing each
+`server.json`, any manifest whose `name` and `version` equal a declared npm
+package, and the boundaries enclosing that manifest. Other manifests in a
+monorepo, such as test fixtures and examples, stay out of the Registry rules.
+
 ## Single Plugin
 
 ```

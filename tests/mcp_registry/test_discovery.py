@@ -53,6 +53,30 @@ class TestMcpRegistryDetection:
         packages = context.lint_tree.find(McpRegistryNpmPackageBlock)
         assert [block.path for block in packages] == [repo / "package.json"]
 
+    def test_only_manifests_related_to_server_json_are_attached(self, tmp_path):
+        repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
+        context = RepositoryContext(repo)
+
+        packages = context.lint_tree.find(McpRegistryNpmPackageBlock)
+        assert sorted(block.path.relative_to(repo).as_posix() for block in packages) == [
+            "npm/weather-mcp/package.json",
+            "package.json",
+            "tests/fixtures/stale-publish/package.json",
+        ]
+
+    def test_boundaries_enclosing_a_coordinate_match_are_attached(self, tmp_path):
+        repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
+        stale = repo / "tests" / "fixtures" / "stale-publish"
+        nested = stale / "vendor-copy"
+        nested.mkdir()
+        (stale / "package.json").rename(nested / "package.json")
+        (stale / "package.json").write_text('{"name": "stale-publish-harness"}', encoding="utf-8")
+        context = RepositoryContext(repo)
+
+        paths = {block.path for block in context.lint_tree.find(McpRegistryNpmPackageBlock)}
+        assert nested / "package.json" in paths
+        assert stale / "package.json" in paths
+
     def test_nested_workspace_document_is_detected(self, tmp_path):
         repo = copy_fixture("mcp-registry/monorepo", tmp_path)
         expected = repo / "packages" / "weather" / "server.json"
@@ -125,7 +149,7 @@ class TestMcpRegistryDetection:
         context = RepositoryContext(tmp_path)
 
         assert context.mcp_registry_server_paths() == []
-        assert context.package_json_paths() == []
+        assert context.mcp_registry_package_json_paths() == []
 
     def test_exclude_filters_document_and_refreshes_cache(self, tmp_path):
         repo = copy_fixture("mcp-registry/clean", tmp_path)
@@ -216,7 +240,7 @@ class TestMcpRegistryDetection:
 
         context = RepositoryContext(repo)
 
-        assert context.package_json_paths() == []
+        assert context.mcp_registry_package_json_paths() == []
         assert context.lint_tree.find(McpRegistryNpmPackageBlock) == []
 
 

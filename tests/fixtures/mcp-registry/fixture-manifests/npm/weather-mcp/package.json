@@ -1,0 +1,19 @@
+{
+  "name": "@example/weather-mcp",
+  "version": "2.4.0",
+  "mcpName": "io.github.example/weather",
+  "description": "MCP server for weather observations and forecasts.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/example/weather-mcp.git",
+    "directory": "npm/weather-mcp"
+  },
+  "bin": {
+    "weather-mcp": "bin/weather-mcp.js"
+  },
+  "files": [
+    "bin/",
+    "dist/"
+  ]
+}

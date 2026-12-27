@@ -1,0 +1,7 @@
+{
+  "name": "fixture-workspaces",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "name": "weather-mcp-repo-tools",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0"
+  }
+}
