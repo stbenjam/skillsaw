@@ -54,6 +54,7 @@ from .rule import (
 from .context import RepositoryContext
 from .config import LinterConfig
 from .generated import generator_copy_paths
+from .mirror_copies import drop_mirror_duplicates
 from .suppression import build_suppression_map_for_file, SuppressionMap
 from .utils import mkdir_parents_anchored, rename_path_anchored, write_text_preserving
 
@@ -1283,6 +1284,7 @@ class Linter:
         record_baseline: bool = True,
         *,
         preserve_symlink_fixability: bool = False,
+        mirror_duplicates: Optional[List[RuleViolation]] = None,
     ) -> List[RuleViolation]:
         """Filter violations by global excludes, per-rule excludes, and inline suppression.
 
@@ -1292,6 +1294,9 @@ class Linter:
         accounting with only the last rule's view of the baseline.
         ``preserve_symlink_fixability`` is private to proposal generation;
         fix() masks that metadata before returning it to callers.
+        Findings a mirrored copy repeats are dropped before baseline
+        subtraction; *mirror_duplicates*, when given, collects them so fix()
+        can still repair the copy without reporting it twice.
         """
         kept: List[RuleViolation] = []
         symlink_status: Dict[Optional[Path], bool] = {}
@@ -1375,6 +1380,11 @@ class Linter:
             )
 
         kept = self._dedupe_source_editorial(kept)
+        kept, mirrored = drop_mirror_duplicates(
+            kept, self.context.root_path, self.context.resolve_path
+        )
+        if mirror_duplicates is not None:
+            mirror_duplicates.extend(mirrored)
         if self._baseline is not None:
             from .baseline import filter_baselined_violations
 
@@ -1507,10 +1517,14 @@ class Linter:
                 # Some fixers use declared fixability to form their proposal.
                 # Keep it privately until the proposal supplies its confidence;
                 # public findings are masked again below.
+                # A mirrored copy's repeat of a finding is fixed with it but
+                # reported once.
+                mirrored: List[RuleViolation] = []
                 visible = self._filter_violations(
                     rule_violations,
                     record_baseline=False,
                     preserve_symlink_fixability=True,
+                    mirror_duplicates=mirrored,
                 )
 
                 # Diagnostic-only blocks never reach a fixer at all. Clearing
@@ -1520,7 +1534,7 @@ class Linter:
                 # file that holds it (a prompt decoded out of JSON, say).
                 fixable_input = [
                     v
-                    for v in visible
+                    for v in (*visible, *mirrored)
                     if self._generator_copy(v) is None
                     and not self._protected_generated_path(v.file_path)
                     and (v.block is None or not v.block.diagnostic_only)

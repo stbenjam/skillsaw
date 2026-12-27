@@ -154,6 +154,47 @@ outputs named `AGENTS.md` or `CLAUDE.md`. Identical native/source views do not
 inflate that total; their consumer checks still run. Edited or unrecognized
 output continues to count.
 
+## Mirrored copies
+
+Many repositories keep one skill, agent, or rule in several places without
+Ruler or Rulesync. A script copies `.agents/skills/` into `.claude/skills/`,
+or a release copies a packaged skill into the maintainer tree. skillsaw lints
+every copy in its own parser role, and reports a repeated finding once.
+
+Files whose text is identical are mirrors of each other. A line carrying a
+generated-file stamp, such as `<!-- Generated from .agents/skills. Do not
+edit. -->` or `AUTO-GENERATED — DO NOT EDIT`, is ignored for that comparison.
+In each group of mirrors, one file is canonical: an unstamped file over a
+stamped one, then a file outside hidden tool directories, then the shallower
+path. A finding on another mirror is dropped when the canonical file reports
+the same finding, with the same rule, severity and message, on the matching
+line after the stamp is accounted for.
+
+Only findings that the text alone decides are deduplicated: the editorial
+rules suppressed on verified generator copies, such as `content-weak-language`
+and `content-description-routing`, plus `content-section-length`. A relative
+reference resolves against each copy's own directory, so a broken or unlinked
+reference is reported on every copy that has it. Each copy also keeps its own
+`context-budget` finding, because each one loads into a different tool's
+context.
+
+Nothing a copy reports on its own is dropped:
+
+- A finding only the copy's role produces stays. For example, a
+  `.claude/agents/` copy is parsed as a Claude agent and its original under
+  `.agents/agents/` is not.
+- A copy edited after it was made is no longer a mirror and keeps every
+  finding.
+- Security, structural and reference findings are never dropped.
+- Once you fix the canonical file, its copies report the finding again until
+  you regenerate them.
+
+`skillsaw fix` still repairs every copy. A baseline records the canonical
+finding only, and that baseline also covers the copies.
+
+To skip a generated tree entirely, list it under `exclude` in `.skillsaw.yaml`.
+That also turns off the checks unique to the copy.
+
 ## Author → generate → lint
 
 For Ruler, author Markdown in `.ruler/` and select consumers in

@@ -14371,3 +14371,61 @@ class TestKiro:
         assert len(found) == 2
         expected = "kiro-agent-valid" if structural_enabled else "content-description-routing"
         assert {v["rule_id"] for v in found} == {expected}
+
+
+@pytest.mark.integration
+class TestMirrorCopies:
+    """Findings repeated by a mirrored copy of a skill or agent are reported once.
+
+    The fixture's ``scripts/sync-agents.sh`` copies ``.agents/`` into
+    ``.claude/`` and stamps each Markdown copy after its frontmatter, so the
+    ``.claude/`` files are the original plus one generated-file line. Its
+    ``deploy-check`` copy was hand-edited afterwards and no longer mirrors.
+    """
+
+    FIXTURE = "mirror-copies"
+
+    @staticmethod
+    def _found(r):
+        return sorted((v["rule_id"], v["file_path"], v["line"]) for v in violations(r))
+
+    def test_mirrored_findings_report_on_the_original_only(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        assert self._found(run_lint(repo)) == [
+            ("content-description-routing", ".agents/skills/release-notes/SKILL.md", 3),
+            # Only the Claude copy is parsed as an agent: its finding is unique.
+            ("content-description-routing", ".claude/agents/docs-reviewer.md", 3),
+            ("content-unlinked-internal-reference", ".agents/skills/release-notes/SKILL.md", 11),
+            # References resolve per copy, so each copy keeps its own.
+            ("content-unlinked-internal-reference", ".claude/skills/release-notes/SKILL.md", 12),
+            ("content-unlinked-internal-reference", "AGENTS.md", 10),
+            ("content-weak-language", ".agents/agents/docs-reviewer.md", 10),
+            ("content-weak-language", ".agents/skills/deploy-check/SKILL.md", 11),
+            ("content-weak-language", ".agents/skills/release-notes/SKILL.md", 12),
+            # The edited copy is no longer a mirror and keeps its own finding.
+            ("content-weak-language", ".claude/skills/deploy-check/SKILL.md", 12),
+        ]
+
+    def test_fix_repairs_every_copy(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        source = repo / ".agents/skills/release-notes/SKILL.md"
+        copy = repo / ".claude/skills/release-notes/SKILL.md"
+        counts = {p: len(p.read_text().splitlines()) for p in (source, copy)}
+        _fix_widened(repo)
+        link = "[references/changelog-format.md](references/changelog-format.md)"
+        for path in (source, copy):
+            assert link in path.read_text()
+            assert len(path.read_text().splitlines()) == counts[path]
+        after = {p: p.read_text() for p in (source, copy)}
+        _run_fix(repo)
+        assert {p: p.read_text() for p in (source, copy)} == after
+        assert "content-unlinked-internal-reference" not in by_rule(run_lint(repo))
+
+    def test_baseline_of_the_original_covers_its_copies(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        result = run_cli(["baseline", str(repo)])
+        assert result.returncode == 0, result.stderr
+        # The baseline records the original's warning only. Mirror findings
+        # are dropped before baseline subtraction, so the copy's repeat must
+        # not resurface as new once the original's finding is baselined.
+        assert "content-description-routing" not in by_rule(run_lint(repo))
