@@ -95,7 +95,10 @@ class ContentInconsistentTerminologyRule(Rule):
             )
         valid_names = [name for name, _ in self._TERM_GROUPS]
         overrides: Dict[str, Optional[Severity]] = {}
-        for name, value in raw.items():
+        # Former names first, so a current key set alongside one wins
+        # whatever their order in the config.
+        items = sorted(raw.items(), key=lambda item: item[0] not in self._GROUP_ALIASES)
+        for name, value in items:
             name = self._GROUP_ALIASES.get(name, name)
             if name not in valid_names:
                 raise ValueError(

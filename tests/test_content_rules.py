@@ -1667,6 +1667,17 @@ class TestContentInconsistentTerminologyRule:
         )
         assert rule._group_overrides == {"PR/pull request": None}
 
+    @pytest.mark.parametrize(
+        "groups",
+        [
+            {"PR/pull request/merge request": "off", "PR/pull request": "warning"},
+            {"PR/pull request": "warning", "PR/pull request/merge request": "off"},
+        ],
+    )
+    def test_current_pr_group_name_wins_over_alias(self, groups):
+        rule = ContentInconsistentTerminologyRule({"groups": groups})
+        assert rule._group_overrides == {"PR/pull request": Severity.WARNING}
+
     def test_code_span_path_not_counted(self, temp_dir):
         """Regression for issue #427: a path segment inside a code span
         shouldn't read as a standalone terminology choice."""
