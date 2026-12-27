@@ -2381,6 +2381,25 @@ class TestContentBrokenInternalReferenceRule:
         [result] = rule.fix(context, violations)
         assert result.fixed_content == content.replace("pipline.md", "pipeline.md")
 
+    def test_project_claude_dir_has_no_plugin_root(self, temp_dir):
+        claude = temp_dir / ".claude"
+        (claude / "scripts").mkdir(parents=True)
+        (claude / "scripts" / "run.sh").write_text("echo run\n")
+        (claude / "skills" / "review").mkdir(parents=True)
+        (claude / "skills" / "review" / "pipeline.md").write_text("# Pipeline\n")
+        (claude / "skills" / "review" / "SKILL.md").write_text(
+            "---\nname: review\ndescription: Review code\n---\n\n"
+            "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipeline.md) and run\n"
+            "[the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh).\n"
+        )
+        context = RepositoryContext(temp_dir)
+        violations = ContentBrokenInternalReferenceRule().check(context)
+        assert len(violations) == 1
+        assert violations[0].message.startswith(
+            "Broken internal link: [the script](${CLAUDE_PLUGIN_ROOT}/scripts/run.sh)"
+            " — target does not exist"
+        )
+
 
 class TestContentUnlinkedInternalReferenceRule:
     def test_rule_metadata(self):

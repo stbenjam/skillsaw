@@ -5,11 +5,12 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import quote, unquote
 
 from skillsaw.rule import AutofixConfidence, AutofixResult, Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
+from skillsaw.lint_target import LintTarget, PluginNode, SkillNode
 from skillsaw.markdown_doc import file_span, splice
 from skillsaw.rules.builtin.content_analysis import (
     gather_all_content_blocks,
@@ -23,6 +24,13 @@ _URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
 # link that starts with one resolves from that directory, not the file's.
 _SKILL_DIR_VARIABLE = "${CLAUDE_SKILL_DIR}"
 _PLUGIN_ROOT_VARIABLE = "${CLAUDE_PLUGIN_ROOT}"
+# markdown-it percent-encodes the braces in a reference-style definition's
+# destination, so recognize each variable in both spellings.
+_PATH_VARIABLE_SPELLINGS = tuple(
+    (variable, spelling)
+    for variable in (_SKILL_DIR_VARIABLE, _PLUGIN_ROOT_VARIABLE)
+    for spelling in (variable, variable.replace("{", "%7B").replace("}", "%7D"))
+)
 
 
 class ContentBrokenInternalReferenceRule(Rule):
@@ -63,10 +71,6 @@ class ContentBrokenInternalReferenceRule(Rule):
         self._names_by_length: Dict[int, List[str]] = {}
         self._fuzzy_name_cache: Dict[str, Optional[str]] = {}
         violations = []
-        variable_dirs = (
-            (_SKILL_DIR_VARIABLE, self._resolved_dirs(context.skills)),
-            (_PLUGIN_ROOT_VARIABLE, self._resolved_dirs(context.plugins)),
-        )
         for cf in gather_all_content_blocks(context):
             if self._is_in_template_dir(cf.path):
                 continue
@@ -74,17 +78,10 @@ class ContentBrokenInternalReferenceRule(Rule):
             # injected elsewhere (a Cursor prompt hook, run from the
             # workspace) resolves its relative links from a different base.
             block_dir = cf.link_base_dir(root)
+            variable_dirs: Optional[Dict[str, Path]] = None
             for link in cf.markdown.links():
                 target = link.href.strip()
                 link_dir, variable_prefix = block_dir, ""
-                for variable, dirs in variable_dirs:
-                    if target.startswith(variable + "/"):
-                        owner = self._enclosing_dir(cf.path, dirs)
-                        if owner is not None:
-                            link_dir = owner
-                            variable_prefix = variable + "/"
-                            target = target[len(variable_prefix) :]
-                        break
                 # Skip anchors and anything with a URI scheme — not just
                 # http(s)/mailto: Codex skills link connector apps as
                 # ``app://<id>``, and editors/tools use ``vscode://`` and
@@ -96,10 +93,15 @@ class ContentBrokenInternalReferenceRule(Rule):
                     continue
                 if _URI_SCHEME.match(target):
                     continue
+                if target.startswith("$"):
+                    if variable_dirs is None:
+                        variable_dirs = self._variable_dirs(context, cf)
+                    owner, variable_prefix = self._expand_variable(target, variable_dirs)
+                    link_dir = owner or block_dir
                 # URI queries and fragments are not filesystem path text.
                 # Retain exact existing filenames containing '?' on hosts
                 # that permit them, just like the literal %XX fallback below.
-                with_query = target.split("#", 1)[0]
+                with_query = target[len(variable_prefix) :].split("#", 1)[0]
                 target_path = with_query.split("?", 1)[0]
                 if target_path != with_query and (
                     self._exists_in_repo(root, link_dir, with_query)
@@ -124,7 +126,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     # broken references, not paths to probe again unsafely.
                     violations.append(
                         self.violation(
-                            f"Broken internal link: [{link.text}]({variable_prefix}{target}) — target does not exist",
+                            f"Broken internal link: [{link.text}]({target}) — target does not exist",
                             block=cf,
                             line=link.body_line,
                             fixable=False,
@@ -137,7 +139,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                 except ValueError:
                     violations.append(
                         self.violation(
-                            f"Broken internal link: [{link.text}]({variable_prefix}{target}) — target is outside repository",
+                            f"Broken internal link: [{link.text}]({target}) — target is outside repository",
                             block=cf,
                             line=link.body_line,
                             fixable=False,
@@ -146,10 +148,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     continue
                 if not safe_exists(resolved):
                     suggestion = self._find_similar(root, link_dir, fs_path)
-                    msg = (
-                        f"Broken internal link: [{link.text}]({variable_prefix}{target})"
-                        " — target does not exist"
-                    )
+                    msg = f"Broken internal link: [{link.text}]({target}) — target does not exist"
                     if suggestion:
                         msg += f" (did you mean '{variable_prefix}{suggestion}'?)"
                     elif not link.has_dest_span:
@@ -157,7 +156,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     # Keep fix inputs separate from the human message.
                     fix_data = (
                         {
-                            "target": variable_prefix + target,
+                            "target": target,
                             "suggestion": suggestion,
                             "prefix": variable_prefix,
                         }
@@ -176,20 +175,31 @@ class ContentBrokenInternalReferenceRule(Rule):
         return violations
 
     @staticmethod
-    def _resolved_dirs(paths: List[Path]) -> List[Path]:
-        dirs = []
-        for path in paths:
-            resolved = safe_resolve(path)
-            if resolved is not None and resolved.is_dir():
-                dirs.append(resolved)
+    def _variable_dirs(context: RepositoryContext, block: LintTarget) -> Dict[str, Path]:
+        """Each path variable's expansion for ``block``: its skill and plugin.
+
+        The nearest ``SkillNode`` and ``PluginNode`` above the block own it.
+        The project ``.claude/`` directory gets a plugin container in the
+        tree, but Claude Code sets no plugin root for it.
+        """
+        dirs: Dict[str, Path] = {}
+        node = block.parent
+        while node is not None:
+            if isinstance(node, SkillNode):
+                dirs.setdefault(_SKILL_DIR_VARIABLE, node.path)
+            elif isinstance(node, PluginNode) and not context.is_project_claude_dir(node.path):
+                dirs.setdefault(_PLUGIN_ROOT_VARIABLE, node.path)
+            node = node.parent
         return dirs
 
     @staticmethod
-    def _enclosing_dir(file_path: Path, dirs: List[Path]) -> Optional[Path]:
-        """The innermost of ``dirs`` that contains ``file_path``, if any."""
-        resolved = safe_resolve(file_path) or file_path
-        owners = [d for d in dirs if resolved.is_relative_to(d)]
-        return max(owners, key=lambda d: len(d.parts), default=None)
+    def _expand_variable(target: str, dirs: Dict[str, Path]) -> Tuple[Optional[Path], str]:
+        """The directory and the prefix to strip when ``target`` starts with a variable."""
+        for variable, spelling in _PATH_VARIABLE_SPELLINGS:
+            if target.startswith(spelling + "/") and variable in dirs:
+                rest = target[len(spelling) :].lstrip("/")
+                return dirs[variable], target[: len(target) - len(rest)]
+        return None, ""
 
     @staticmethod
     def _exists_in_repo(root: Path, link_dir: Path, rel_path: str) -> bool:
