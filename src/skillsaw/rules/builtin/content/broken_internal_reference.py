@@ -193,10 +193,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                 ),
             }
         dirs: Dict[str, Path] = {}
-        resolved = context.resolve_path(file_path)
-        if resolved is None:
-            return dirs
-        current = str(resolved)
+        current = str(context.resolve_path(file_path) or file_path)
         while len(dirs) < len(self._variable_roots):
             parent = os.path.dirname(current)
             if parent == current:
