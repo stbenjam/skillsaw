@@ -7612,6 +7612,24 @@ class TestUnlinkedInternalReferenceSignal:
         assert found[0]["fixable"] is True
 
 
+class TestSectionLengthTables:
+    """A lookup table is not a long section; long prose beside it still is."""
+
+    def test_reference_table_exempt_long_prose_reported(self, tmp_path):
+        repo = copy_fixture("content/section-length-tables", tmp_path)
+
+        found = by_rule(run_lint(repo, "--rule", "content-section-length"))[
+            "content-section-length"
+        ]
+
+        # "Catalogue" (line 6) is a 100-row rule table and must not report;
+        # "Triage workflow" is ~630 tokens of prose and must.
+        assert [(v["file_path"], v["line"]) for v in found] == [
+            ("skills/dep-audit/references/rules.md", 113)
+        ]
+        assert "Section 'Triage workflow' is ~" in found[0]["message"]
+
+
 @pytest.mark.integration
 class TestInfoAutofixOptIn:
     """Fix repairs what lint shows; hidden info findings stay put."""

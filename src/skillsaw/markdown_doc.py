@@ -3,7 +3,8 @@ Markdown AST facade for skillsaw.
 
 Parses markdown once with markdown-it-py (strict CommonMark) and exposes the
 structural pieces rules need — links, code spans, fences, HTML comments,
-headings, prose lines, and plain-text segments — with exact source positions.
+headings, GFM tables, prose lines, and plain-text segments — with exact
+source positions.
 
 The contract is **AST for reading, surgical span splices for writing**:
 detection and fixes share the same token spans, and :func:`splice` applies
@@ -46,6 +47,7 @@ __all__ = [
     "MarkdownHtmlComment",
     "MarkdownReferenceDefinition",
     "MarkdownHeading",
+    "MarkdownTable",
     "MarkdownTextSegment",
     "splice",
     "file_span",
@@ -68,6 +70,12 @@ def _make_parser() -> MarkdownIt:
 
 
 _PARSER = _make_parser()
+
+# The main parser stays CommonMark: enabling GFM tables there would split
+# table rows into per-cell inline tokens and change what every inline
+# accessor sees. Table structure comes from a separate block-only parse
+# (no inline pass), which is cheap and run only on demand by ``tables()``.
+_TABLE_PARSER = MarkdownIt().enable("table").disable(["inline", "text_join"])
 
 _REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]+")
 
@@ -116,6 +124,12 @@ def _parse_cached(body: str):
     env: Dict = {}
     tokens = _PARSER.parse(body, env)
     return tokens, env.get("references", {}), env.get("duplicate_refs", [])
+
+
+@lru_cache(maxsize=32)
+def _parse_tables_cached(body: str):
+    """Block-only GFM parse of *body*, for table structure alone."""
+    return _TABLE_PARSER.parse(body)
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +193,17 @@ class MarkdownFence:
     # fence is unterminated at EOF. Trailing defaulted field so pre-existing
     # positional constructor calls keep their meaning.
     content: str = ""
+
+
+@dataclass
+class MarkdownTable:
+    """A GFM pipe table. Line range spans the header row through the last body row."""
+
+    body_line_start: int
+    body_line_end: int
+    file_line_start: int
+    file_line_end: int
+    nested: bool = False  # inside a container (blockquote, list item)
 
 
 @dataclass
@@ -822,6 +847,7 @@ class MarkdownDoc:
         self._html_comments: Optional[List[MarkdownHtmlComment]] = None
         self._headings: Optional[List[MarkdownHeading]] = None
         self._fences: Optional[List[MarkdownFence]] = None
+        self._tables: Optional[List[MarkdownTable]] = None
         self._prose: Optional[List[str]] = None
         self._prose_text: Optional[str] = None
 
@@ -1003,6 +1029,28 @@ class MarkdownDoc:
                     )
                 )
         self._fences = result
+        return list(result)
+
+    def tables(self) -> List[MarkdownTable]:
+        """GFM pipe tables (line ranges cover header, delimiter, and body rows)."""
+        if self._tables is not None:
+            return list(self._tables)
+        result: List[MarkdownTable] = []
+        # Every table row needs a pipe; skip the extra parse when none can exist.
+        if "|" in self.body:
+            for token in _parse_tables_cached(self.body):
+                if token.type == "table_open" and token.map:
+                    start, end = token.map
+                    result.append(
+                        MarkdownTable(
+                            body_line_start=start + 1,
+                            body_line_end=end,
+                            file_line_start=self.file_line(start + 1),
+                            file_line_end=self.file_line(end),
+                            nested=token.level > 0,
+                        )
+                    )
+        self._tables = result
         return list(result)
 
     def headings(self) -> List[MarkdownHeading]:

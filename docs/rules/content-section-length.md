@@ -19,6 +19,16 @@ a single topic. When a section runs past ~500 tokens, instructions
 near its end compete with instructions near its start for the model's
 attention — and the ones in the middle lose.
 
+## What counts
+
+The estimate covers a section's prose and lists. Code blocks and
+markdown tables don't count. A table is already structured
+for lookup (a rule catalogue, a flag reference), so splitting it under
+more headings would make it harder to use, and
+[`context-budget`](context-budget.md) already covers what it costs to
+load. A section that pairs a long table with long prose still reports,
+measured on the prose alone, and the message says tables were excluded.
+
 ## Examples
 
 **Bad:**

@@ -400,6 +400,46 @@ class TestContentSectionLengthRule:
         assert len(violations) >= 1
         assert violations[0].line == 1
 
+    @staticmethod
+    def _table(rows: int) -> list[str]:
+        return ["| Rule | Severity | Fix |", "|------|----------|-----|"] + [
+            f"| `rule-{i}` | warning | Rename the export `item{i}` and update every importer |"
+            for i in range(rows)
+        ]
+
+    def test_table_dominated_section_passes(self, temp_dir):
+        lines = ["# Catalogue", "", "Look up a rule by id.", ""] + self._table(80)
+        (temp_dir / "CLAUDE.md").write_text("\n".join(lines) + "\n")
+        context = RepositoryContext(temp_dir)
+        assert ContentSectionLengthRule().check(context) == []
+
+    def test_long_prose_beside_table_still_reported(self, temp_dir):
+        prose = [
+            f"Before step {i}, confirm the staging deploy finished and the smoke tests passed."
+            for i in range(40)
+        ]
+        lines = ["# Release", ""] + self._table(80) + [""] + prose
+        (temp_dir / "CLAUDE.md").write_text("\n".join(lines) + "\n")
+        context = RepositoryContext(temp_dir)
+        (violation,) = ContentSectionLengthRule().check(context)
+        assert violation.line == 1
+        assert "excluding tables" in violation.message
+        # Only the prose is measured: ~len(prose)/4, not the table's ~2,000.
+        reported = int(re.search(r"~(\d+) tokens", violation.message).group(1))
+        assert abs(reported - len("\n".join(prose)) // 4) <= 2
+
+    def test_table_only_excluded_from_its_own_section(self, temp_dir):
+        prose = [
+            f"Configure the application setting number {i} to the recommended production value."
+            for i in range(40)
+        ]
+        lines = ["# Reference", ""] + self._table(80) + ["", "# Setup", ""] + prose
+        (temp_dir / "CLAUDE.md").write_text("\n".join(lines) + "\n")
+        context = RepositoryContext(temp_dir)
+        (violation,) = ContentSectionLengthRule().check(context)
+        assert violation.message.startswith("Section 'Setup' is ~")
+        assert "excluding tables" not in violation.message
+
 
 class TestContentContradictionRule:
     def test_rule_metadata(self):

@@ -375,6 +375,37 @@ class TestFences:
         assert fence.content == ""
 
 
+class TestTables:
+    def test_pipe_table(self):
+        body = "intro\n\n| Rule | Fix |\n|------|-----|\n| a | b |\n| c | d |\n\nafter\n"
+        (table,) = _doc(body).tables()
+        assert table.body_line_start == 3
+        assert table.body_line_end == 6
+        assert not table.nested
+
+    def test_file_lines_follow_offset(self):
+        (table,) = MarkdownDoc("| a |\n|---|\n| 1 |\n", line_offset=4).tables()
+        assert (table.file_line_start, table.file_line_end) == (5, 7)
+
+    def test_table_in_list_nested(self):
+        (table,) = _doc("- item\n\n  | a |\n  |---|\n  | 1 |\n").tables()
+        assert table.nested
+
+    def test_table_inside_fence_ignored(self):
+        assert _doc("```\n| a |\n|---|\n| 1 |\n```\n").tables() == []
+
+    def test_pipes_without_delimiter_row_not_a_table(self):
+        assert _doc("Run `a | b` or c | d.\n| not | a table |\n").tables() == []
+
+    def test_tables_do_not_change_inline_parse(self):
+        # Table structure comes from a separate parse: the CommonMark token
+        # stream every other accessor reads still sees rows as paragraph text.
+        doc = _doc("| [x](a.md) | `b` |\n|---|---|\n")
+        assert len(doc.tables()) == 1
+        assert [link.href for link in doc.links()] == ["a.md"]
+        assert [span.content for span in doc.code_spans()] == ["b"]
+
+
 class TestProseLines:
     def test_line_count_always_preserved(self):
         body = "# T\n\n```\ncode\n```\n\n    indented\n\n<!-- c -->\ntext `code` end\n"
