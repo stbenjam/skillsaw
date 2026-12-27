@@ -3420,6 +3420,20 @@ class TestContentRepeatedDirectiveRule:
         violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
         assert [v.line for v in violations] == [7]
 
+    def test_code_span_wrapped_across_lines_is_still_compared(self, temp_dir):
+        """A multi-line code span has no single-line columns to blank, so
+        its punctuation ends the clause on both copies alike."""
+        (temp_dir / "CLAUDE.md").write_text(
+            "# Rules\n\n"
+            "Ask before running `git fetch;\n"
+            "git push` on main.\n\n"
+            "## Release\n\n"
+            "Ask before running `git fetch;\n"
+            "git push` on main.\n"
+        )
+        violations = ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir))
+        assert [v.line for v in violations] == [8]
+
     def test_angle_bracket_placeholders_stay_in_the_action(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
             "# Rules\n\n"

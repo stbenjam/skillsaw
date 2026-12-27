@@ -594,9 +594,9 @@ class ContentRepeatedDirectiveRule(Rule):
         # copy with it blanked, column for column.
         delimiters = [list(line) for line in lines]
         for span in cf.markdown.code_spans():
+            # A span wrapped across lines has no single-line columns; its
+            # punctuation keeps ending clauses, as before.
             if span.multiline or span.col_start is None or span.col_end is None:
-                continue
-            if not 0 < span.body_line <= len(lines):
                 continue
             row = delimiters[span.body_line - 1]
             for col in range(span.col_start, min(span.col_end, len(row))):
