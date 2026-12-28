@@ -1,0 +1,8 @@
+{
+  "name": "@example/weather-mcp",
+  "version": "2.4.0",
+  "description": "Snapshot of a published manifest used by the packaging tests.",
+  "bin": {
+    "weather-mcp": "bin/weather-mcp.js"
+  }
+}

@@ -673,6 +673,30 @@ class TestMcpRegistry:
         assert (found["severity"], found["file_path"]) == ("error", "server.json")
         assert "must provide a package, a remote, or an HTTPS website URL" in found["message"]
 
+    def test_unrelated_package_manifests_stay_out_of_the_registry_tree(self, tmp_path):
+        # Only the root boundary, the published package and the fixture
+        # sharing its exact coordinates can relate to server.json.
+        repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
+        tree = run_cli(["tree", repo])
+        assert tree.returncode == 0, tree.stderr
+        assert tree.stdout.count("package.json (MCP Registry npm package)") == 3
+
+        rule = "mcp-registry-npm-name-match"
+        clean = run_lint(repo)
+        assert clean["rc"] == 0, violations(clean)
+        assert rule in clean["out"]["stats"]["rules_run"]
+
+        # The colliding fixture never stands in for the published package.
+        member_path = repo / "npm" / "weather-mcp" / "package.json"
+        member = json.loads(member_path.read_text())
+        member.pop("mcpName")
+        member_path.write_text(json.dumps(member))
+        broken = run_lint(repo, "--rule", rule)
+        assert broken["rc"] == 1, broken["stderr"]
+        assert [(v["rule_id"], v["file_path"]) for v in broken["out"]["violations"]] == [
+            (rule, "npm/weather-mcp/package.json")
+        ]
+
     @pytest.mark.parametrize("workspaces", [["local"], ["./local"], {"packages": ["./local"]}])
     def test_workspace_spelling_selects_the_published_member(self, tmp_path, workspaces):
         repo = copy_fixture("mcp-registry/workspace-container", tmp_path)

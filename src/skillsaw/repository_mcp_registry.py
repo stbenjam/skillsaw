@@ -8,9 +8,9 @@ results for RepositoryContext.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, TYPE_CHECKING, List, Optional
+from typing import Iterable, TYPE_CHECKING, List, Optional, Set, Tuple
 
-from .formats.mcp_registry import is_mcp_registry_server
+from .formats.mcp_registry import declared_npm_coordinates, is_mcp_registry_server
 from .paths import contained_resolve, safe_is_file, safe_resolve
 from .utils import read_json
 
@@ -30,6 +30,8 @@ class RepositoryMcpRegistryMixin:
         def _repository_scan(self) -> RepositoryScan: ...
 
         def is_path_excluded(self, path: Path) -> bool: ...
+
+        def resolve_path(self, path: Path) -> Optional[Path]: ...
 
     def _init_mcp_registry(self, repo_types: Optional[Iterable[object]]) -> None:
         """Initialize Registry state without growing the context orchestrator."""
@@ -72,16 +74,61 @@ class RepositoryMcpRegistryMixin:
             self._mcp_registry_paths = paths
         return list(self._mcp_registry_paths)
 
-    def package_json_paths(self) -> List[Path]:
-        """Return contained, non-vendored, non-excluded package manifests."""
+    def mcp_registry_package_json_paths(self) -> List[Path]:
+        """Return the package manifests a discovered server.json can relate to.
+
+        ``mcp-registry-npm-name-match`` ties a Registry npm coordinate to a
+        local package only through three kinds of evidence, so only those
+        manifests are Registry npm packages: the ``package.json`` boundaries
+        enclosing each server.json, any manifest whose ``name`` and
+        ``version`` equal a declared package coordinate (a workspace member
+        is one), and the boundaries enclosing such a manifest, which decide
+        whether it is ambiguous. Every other manifest in a monorepo — test
+        fixtures, examples, unrelated tools — never reaches the tree.
+        """
+        servers = self.mcp_registry_server_paths()
         root = safe_resolve(self.root_path)
-        if root is None:
+        if not servers or root is None:
             return []
-        paths: List[Path] = []
+        manifests = []
         for path in self._repository_scan().package_json_files:
             if self.is_path_excluded(path):
                 continue
-            resolved = contained_resolve(path, root)
+            resolved = contained_resolve(path, root, self.resolve_path)
             if resolved is not None and safe_is_file(resolved):
-                paths.append(path)
-        return paths
+                manifests.append((path, resolved))
+
+        coordinates: Set[Tuple[str, str]] = set()
+        selected: Set[Path] = set()
+        for server in servers:
+            data, _ = read_json(server)
+            coordinates.update(declared_npm_coordinates(data))
+            self._add_enclosing_manifests(server, root, selected)
+        if coordinates:
+            for _, resolved in manifests:
+                data, _ = read_json(resolved)
+                if not isinstance(data, dict):
+                    continue
+                name, version = data.get("name"), data.get("version")
+                # Malformed coordinates (a list, an object) are unhashable and
+                # identify no package; skip them as the rule's lookup does.
+                if (
+                    isinstance(name, str)
+                    and isinstance(version, str)
+                    and (name, version) in coordinates
+                ):
+                    selected.add(resolved)
+                    self._add_enclosing_manifests(resolved, root, selected)
+        return [path for path, resolved in manifests if resolved in selected]
+
+    def _add_enclosing_manifests(self, path: Path, root: Path, found: Set[Path]) -> None:
+        """Add every resolved ``package.json`` probe from *path*'s directory to *root*."""
+        resolved = self.resolve_path(path)
+        directory = resolved.parent if resolved is not None else None
+        while directory is not None and directory.is_relative_to(root):
+            manifest = self.resolve_path(directory / "package.json")
+            if manifest is not None:
+                found.add(manifest)
+            if directory == root:
+                break
+            directory = directory.parent

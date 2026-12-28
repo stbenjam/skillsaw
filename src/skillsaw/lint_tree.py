@@ -1068,7 +1068,7 @@ def build_lint_tree(context: "RepositoryContext") -> LintTarget:
     for server_json in registry_servers:
         state.add_parser_block(root, server_json, McpRegistryServerBlock)
     if registry_servers:
-        for package_json in context.package_json_paths():
+        for package_json in context.mcp_registry_package_json_paths():
             state.add_parser_block(root, package_json, McpRegistryNpmPackageBlock)
 
     # --- Editor-owned content directories (Cursor, Copilot/VS Code, Cline) ---
