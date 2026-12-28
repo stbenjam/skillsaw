@@ -241,18 +241,11 @@ def _run_lint(args, *, loaded_config=None):
     unique_rules = _dedup_rules(all_rules)
     lint_duration = time.perf_counter() - lint_started
 
-    from ..blocks.gather import gather_editorial_content_blocks
+    from ..mirror_copies import authored_content_tokens
     from ..grade import compute_grade
     from ..linter import ADVISORY_RULE_IDS
 
-    # Count distinct authored prose, excluding recognized generator copies,
-    # identical source views and APM output. All remain in the lint tree.
-    content_tokens = sum(
-        block.estimate_tokens()
-        for ctx in contexts
-        for block in gather_editorial_content_blocks(ctx)
-        if not block.in_suppressed_content
-    )
+    content_tokens = sum(authored_content_tokens(ctx) for ctx in contexts)
     # Advisory notices (deprecation warnings) are about the config, not the
     # repository's content — they don't count toward the content grade.
     grade = compute_grade(

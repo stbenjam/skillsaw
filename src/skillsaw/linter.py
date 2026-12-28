@@ -54,6 +54,7 @@ from .rule import (
 from .context import RepositoryContext
 from .config import LinterConfig
 from .generated import generator_copy_paths
+from .mirror_copies import drop_mirror_duplicates
 from .suppression import build_suppression_map_for_file, SuppressionMap
 from .utils import mkdir_parents_anchored, rename_path_anchored, write_text_preserving
 
@@ -1292,6 +1293,8 @@ class Linter:
         accounting with only the last rule's view of the baseline.
         ``preserve_symlink_fixability`` is private to proposal generation;
         fix() masks that metadata before returning it to callers.
+        Findings a mirrored copy repeats are dropped before baseline
+        subtraction, so a baselined original also covers its copies.
         """
         kept: List[RuleViolation] = []
         symlink_status: Dict[Optional[Path], bool] = {}
@@ -1375,6 +1378,7 @@ class Linter:
             )
 
         kept = self._dedupe_source_editorial(kept)
+        kept = drop_mirror_duplicates(kept, self.context.root_path, self.context.resolve_path)
         if self._baseline is not None:
             from .baseline import filter_baselined_violations
 
