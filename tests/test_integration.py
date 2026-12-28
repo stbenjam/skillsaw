@@ -9896,6 +9896,25 @@ class TestMarkdownAstRegressions:
         after = run_lint(repo, "--rule", "content-broken-internal-reference")
         assert after["rc"] == 0 and violations(after) == []
 
+    def test_claude_path_variable_links_resolve_and_fix_keeps_the_variable(self, tmp_path):
+        repo = copy_fixture("regression/broken-ref-path-variables", tmp_path)
+        result = run_lint(repo, "--rule", "content-broken-internal-reference")
+        found = sorted(violations(result), key=lambda v: v["line"])
+        assert [(v["line"], v["fixable"]) for v in found] == [(15, False), (17, True)]
+        assert "(${CLAUDE_SKILL_DIR}/notes:missing.md)" in found[0]["message"]
+        assert "did you mean '${CLAUDE_SKILL_DIR}/pipeline.md'?" in found[1]["message"]
+        path = repo / "skills" / "review" / "SKILL.md"
+        before = path.read_text()
+        _run_fix(repo, "--suggest", "--rule", "content-broken-internal-reference")
+        fixed = path.read_text()
+        lines = before.splitlines(keepends=True)
+        lines[16] = lines[16].replace("/pipline.md", "/pipeline.md")
+        assert fixed == "".join(lines)
+        _run_fix(repo, "--suggest", "--rule", "content-broken-internal-reference")
+        assert path.read_text() == fixed
+        after = run_lint(repo, "--rule", "content-broken-internal-reference")
+        assert [v["line"] for v in violations(after)] == [15]
+
     def test_broken_link_fix_preserves_anchor(self, tmp_path):
         """Fixing [x](docs/gone.md#sec) must keep the #sec anchor."""
         repo = copy_fixture("regression/markdown-ast-anchor", tmp_path)

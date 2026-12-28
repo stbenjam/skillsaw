@@ -378,6 +378,10 @@
       "official": [],
       "skillsaw": []
     },
+    "regression/broken-ref-path-variables": {
+      "official": [],
+      "skillsaw": []
+    },
     "single-plugin/agent-filenames": {
       "official": [],
       "skillsaw": [
