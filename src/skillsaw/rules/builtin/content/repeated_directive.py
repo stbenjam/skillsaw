@@ -7,6 +7,7 @@ from typing import Any, Dict, FrozenSet, List, Optional, Tuple
 
 from skillsaw.rule import Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
+from skillsaw.markdown_doc import MarkdownDoc
 from skillsaw.blocks import ContentBlock
 from skillsaw.rules.builtin.content_analysis import (
     InstructionBudgetAnalyzer,
@@ -147,7 +148,7 @@ def _stem(word: str) -> str:
 # Inflections of the approval vocabulary ("asks", "permissions") carry no
 # more meaning than the base word, so those are matched after stemming too.
 # Function words are not: the stemmer is lossy, and "note" or "theme" would
-# collapse onto "not" or "the".
+# collapse onto "not" or "them".
 _GATE_APPROVAL_STEMS = frozenset(_stem(word) for word in _GATE_APPROVAL_WORDS)
 
 
@@ -162,6 +163,8 @@ class _ClusterMatch:
     # gates.
     clause: str = ""
     action: FrozenSet[str] = frozenset()
+    code: FrozenSet[str] = frozenset()
+    numbers: FrozenSet[str] = frozenset()
 
 
 @dataclass
@@ -231,7 +234,7 @@ class ContentRepeatedDirectiveRule(Rule):
                 "similarity comparison; directives beyond the cap are still "
                 "checked for exact repeats (a linear scan) but skip the "
                 "quadratic near-duplicate stage; the same cap bounds the "
-                "cluster matches per file compared against each other"
+                "approval gates per file compared against each other"
             ),
         },
         "gate-action-overlap": {
@@ -240,7 +243,7 @@ class ContentRepeatedDirectiveRule(Rule):
             "description": (
                 "Share (0-1] of the shorter gated action's content words two "
                 "approval gates must have in common to count as one gate "
-                "stated twice; gates on unrelated actions never fire"
+                "stated twice. Higher values require closer wording"
             ),
         },
         "extra-clusters": {
@@ -381,7 +384,7 @@ class ContentRepeatedDirectiveRule(Rule):
         body = cf.read_body(strip_code_blocks=False)
         if not body:
             return None, frozenset()
-        lines = body.splitlines()
+        lines = body.split("\n")
         fence_starts = set()
         for fence in cf.markdown.fences():
             fence_starts.add(fence.body_line_start)
@@ -582,38 +585,15 @@ class ContentRepeatedDirectiveRule(Rule):
         self, cf: ContentBlock, body: str, reported: set
     ) -> List[RuleViolation]:
         violations: List[RuleViolation] = []
-        lines = body.splitlines()
-        # A wrapped sentence continues only within its own paragraph, as
-        # the Markdown AST draws it (list items and blockquotes included).
-        paragraphs: List[Optional[Tuple[int, int]]] = [None] * len(lines)
-        for start0, end0 in cf.markdown.paragraph_spans():
-            for i in range(start0, min(end0, len(lines))):
-                paragraphs[i] = (start0, end0)
-        # Punctuation inside inline code (`git fetch; git push`, `a | b`) is
-        # part of a command, not a sentence end: find clause boundaries on a
-        # copy with it blanked, column for column.
-        delimiters = [list(line) for line in lines]
-        for span in cf.markdown.code_spans():
-            # A span wrapped across lines has no single-line columns; its
-            # punctuation keeps ending clauses, as before.
-            if span.multiline or span.col_start is None or span.col_end is None:
-                continue
-            row = delimiters[span.body_line - 1]
-            for col in range(span.col_start, min(span.col_end, len(row))):
-                if row[col] in _CODE_PUNCTUATION:
-                    row[col] = " "
-        boundaries = ["".join(row) for row in delimiters]
         clusters = [(c, False) for c in _DEFAULT_CLUSTERS]
         clusters += [(c, True) for c in self._extra_clusters]
         for cluster, untrusted in clusters:
             try:
                 if untrusted:
                     with regex_timeout(_EXTRA_PATTERN_TIMEOUT):
-                        matches = self._cluster_matches(
-                            body, lines, boundaries, paragraphs, cluster
-                        )
+                        matches = self._cluster_matches(cf, body, cluster)
                 else:
-                    matches = self._cluster_matches(body, lines, boundaries, paragraphs, cluster)
+                    matches = self._cluster_matches(cf, body, cluster)
             except RegexTimeout:
                 violations.append(
                     self.violation(
@@ -624,13 +604,11 @@ class ContentRepeatedDirectiveRule(Rule):
                     )
                 )
                 continue
-            # Bound the pairwise gate comparison like the similarity stage.
-            matches = matches[: self._max_directives]
             for j in range(1, len(matches)):
                 match = matches[j]
                 if match.body_line in reported:
                     continue
-                earlier = self._restated(cluster, match, matches[:j])
+                earlier = self._restated(match, matches[:j]) if cluster.gate else matches[0]
                 if earlier is None:
                     continue
                 if cluster.gate:
@@ -656,11 +634,10 @@ class ContentRepeatedDirectiveRule(Rule):
         return violations
 
     def _restated(
-        self, cluster: _Cluster, match: _ClusterMatch, earlier: List[_ClusterMatch]
+        self, match: _ClusterMatch, earlier: List[_ClusterMatch]
     ) -> Optional[_ClusterMatch]:
         """The first earlier match that *match* restates, if any.
 
-        Any earlier match of a non-gate cluster states the same policy.
         A gate restates an earlier gate only when their gated actions
         share at least ``gate-action-overlap`` of the shorter action's
         words — and two of them unless that action is one word, so one
@@ -668,13 +645,17 @@ class ContentRepeatedDirectiveRule(Rule):
         sentence names no action ("Wait for approval.") is not compared:
         it gates whatever the step around it does.
         """
-        if not cluster.gate:
-            return earlier[0]
         action = match.action
         if not action:
             return None
         for other in earlier:
             if not other.action:
+                continue
+            # The shared words in "run git push" and "run git pull" do
+            # not outweigh different commands or numeric identifiers.
+            if match.code and other.code and match.code.isdisjoint(other.code):
+                continue
+            if match.numbers and other.numbers and match.numbers != other.numbers:
                 continue
             shared = len(action & other.action)
             shorter = min(len(action), len(other.action))
@@ -682,13 +663,10 @@ class ContentRepeatedDirectiveRule(Rule):
                 return other
         return None
 
-    @classmethod
     def _cluster_matches(
-        cls,
+        self,
+        cf: ContentBlock,
         body: str,
-        lines: List[str],
-        boundaries: List[str],
-        paragraphs: List[Optional[Tuple[int, int]]],
         cluster: _Cluster,
     ) -> List[_ClusterMatch]:
         """One match per line — a line restating a policy twice is still
@@ -696,6 +674,9 @@ class ContentRepeatedDirectiveRule(Rule):
         active = patterns_matching_anywhere(body, [(p,) for p in cluster.patterns])
         if not active:
             return []
+        lines = body.split("\n")
+        if cluster.gate:
+            paragraphs, boundaries = self._gate_lines(cf, lines)
         matches: List[_ClusterMatch] = []
         for idx, line in enumerate(lines):
             # A heading naming a policy section ("### Require Explicit
@@ -708,25 +689,46 @@ class ContentRepeatedDirectiveRule(Rule):
             # The earliest phrase on the line is the gate whose action the
             # sentence names, whichever pattern matches it.
             found = [m for m in (pattern.search(line) for (pattern,) in active) if m]
-            if found:
-                m = min(found, key=lambda match: match.start())
-                if cluster.gate:
-                    before, after = cls._gate_context(
-                        lines, boundaries, paragraphs[idx], idx, m.start(), m.end()
-                    )
-                    matches.append(
-                        _ClusterMatch(
-                            idx + 1,
-                            m.group(),
-                            _LIST_MARKER_RE.sub(
-                                "", " ".join((before + m.group() + after).split())
-                            ).strip("*_ "),
-                            cls._action_words(before + " " + after),
-                        )
-                    )
-                else:
-                    matches.append(_ClusterMatch(idx + 1, m.group()))
+            if not found:
+                continue
+            m = min(found, key=lambda match: match.start())
+            if not cluster.gate:
+                matches.append(_ClusterMatch(idx + 1, m.group()))
+                continue
+            before, after = self._gate_context(
+                lines, boundaries, paragraphs[idx], idx, m.start(), m.end()
+            )
+            matches.append(self._gate_match(idx + 1, m.group(), before, after))
+            if len(matches) >= self._max_directives:
+                break
         return matches
+
+    @staticmethod
+    def _gate_lines(
+        cf: ContentBlock, lines: List[str]
+    ) -> Tuple[List[Optional[Tuple[int, int]]], List[str]]:
+        """Build sentence boundaries only for blocks containing approval phrases."""
+        # A wrapped sentence continues only within its own paragraph, as
+        # the Markdown AST draws it (list items and blockquotes included).
+        paragraphs: List[Optional[Tuple[int, int]]] = [None] * len(lines)
+        for start0, end0 in cf.markdown.paragraph_spans():
+            for i in range(start0, min(end0, len(lines))):
+                paragraphs[i] = (start0, end0)
+        # Punctuation inside inline code (`git fetch; git push`, `a | b`) is
+        # part of a command, not a sentence end: find clause boundaries on a
+        # copy with it blanked, column for column.
+        delimiters = [list(line) for line in lines]
+        for span in cf.markdown.code_spans():
+            # A span wrapped across lines has no single-line columns; its
+            # punctuation can still end a clause.
+            if span.multiline or span.col_start is None or span.col_end is None:
+                continue
+            row = delimiters[span.body_line - 1]
+            for col in range(span.col_start, min(span.col_end, len(row))):
+                if row[col] in _CODE_PUNCTUATION:
+                    row[col] = " "
+        boundaries = ["".join(row) for row in delimiters]
+        return paragraphs, boundaries
 
     @staticmethod
     def _gate_context(
@@ -771,21 +773,32 @@ class ContentRepeatedDirectiveRule(Rule):
         return before, after
 
     @staticmethod
-    def _action_words(text: str) -> FrozenSet[str]:
-        """Content words of *text*, lightly stemmed so inflections of one
-        verb or noun compare equal ('deleting' / 'delete', 'branches' /
-        'branch'). Two-letter tokens count: a command or acronym (`rm`,
-        `db`, `s3`) is often the whole difference between two actions.
-        Numbers do not, so a step number never separates two gates."""
+    def _gate_match(line: int, phrase: str, before: str, after: str) -> _ClusterMatch:
+        """Keep commands and numbers separate from the stemmed action words."""
+        clause = _LIST_MARKER_RE.sub("", " ".join((before + phrase + after).split())).strip("*_ ")
+        action = _LIST_MARKER_RE.sub("", (before + " " + after).strip())
+        code: FrozenSet[str] = frozenset()
+        if "`" in action or "</" in action:
+            doc = MarkdownDoc(action)
+            code = frozenset(span.content for span in doc.code_spans())
+            # Read paired markup as prose. Leave standalone placeholders
+            # such as <branch> in plain instructions intact.
+            if "</" in action:
+                action = " ".join([seg.text for seg in doc.text_segments()] + list(code))
         words = set()
-        for word in _WORD_RE.findall(text.lower()):
+        numbers = set()
+        for word in _WORD_RE.findall(action.lower()):
             word = word.strip("'")
-            if len(word) < 2 or word.isdigit() or word in _GATE_STOPWORDS:
+            if word.isdigit():
+                numbers.add(word)
+                continue
+            # Two-letter commands and acronyms (rm, db, s3) can distinguish gates.
+            if len(word) < 2 or word in _GATE_STOPWORDS:
                 continue
             stem = _stem(word)
             if stem not in _GATE_APPROVAL_STEMS:
                 words.add(stem)
-        return frozenset(words)
+        return _ClusterMatch(line, phrase, clause, frozenset(words), code, frozenset(numbers))
 
     def check(self, context: RepositoryContext) -> List[RuleViolation]:
         violations: List[RuleViolation] = []

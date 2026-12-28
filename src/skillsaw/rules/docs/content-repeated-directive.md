@@ -7,7 +7,7 @@ unnecessary tokens and can create conflicting nuances without improving
 behavior. Every repeat also uses instruction budget that could be used for
 other rules (see `content-instruction-budget`).
 
-The rule detects two forms of repetition within a single file:
+The rule detects three forms of repetition within a file.
 
 - **Repeated directives** — two imperative lines that are identical or
   nearly identical after normalization (markdown stripped, lowercased).
@@ -29,12 +29,17 @@ deleting production data") are separate gates, and keeping each one inline
 at its risky step is good practice. A gate whose sentence names no action
 ("Wait for approval.") gates the step around it and is never compared.
 
+Word overlap is an estimate. When both gates name inline code, they
+must share at least one code span. This keeps `make lint` and `make test`
+separate. When both specify numbers, such as ports, the numbers must
+match too.
+
 An `extra-clusters` entry declares that its patterns *are* the policy, so
 any two lines that match one cluster are reported, whatever else the
 lines say.
 
-Directives are compared line by line across sections within a file. Both forms
-report at **info**: deciding whether two similar instructions are redundant
+Directives are compared line by line across sections within a file. All three
+default to **info**. Deciding whether two similar instructions are redundant
 or intentionally distinct is a developer choice, so the rule surfaces the
 opportunity without failing a build. You can raise `severity` to `warning` or
 `error` in `.skillsaw.yaml` for stricter enforcement; gate and cluster
@@ -101,7 +106,8 @@ rules:
 ```
 
 `similarity-max-directives` caps the number of directives evaluated per file (default 1500),
-and the number of gate or cluster matches compared per file.
+and the number of approval gates compared per file. Custom policy clusters
+compare each later match with the first and have no pairwise limit.
 Raise this setting if you maintain exceptionally large instruction files.
 
 Suppress an intentional repeat (e.g. a safety-critical reminder you

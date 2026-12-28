@@ -3495,6 +3495,38 @@ class TestContentRepeatedDirectiveRule:
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 
+    @pytest.mark.parametrize(
+        "first, second",
+        [
+            (
+                "> Ask before running\n> `make test`.",
+                "> Wait for approval before running\n> `make lint`.",
+            ),
+            ("Ask before running `git pull`.", "Wait for approval before running `git push`."),
+            ("Ask before opening port 443.", "Confirm before opening port 8080."),
+            ("Ask before pressing <kbd>Enter</kbd>.", "Confirm before pressing <kbd>Escape</kbd>."),
+        ],
+    )
+    def test_distinct_gate_targets(self, temp_dir, first, second):
+        (temp_dir / "CLAUDE.md").write_text(f"{first}\n\n{second}\n")
+        assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    def test_gate_limit_preserves_custom_clusters(self, temp_dir):
+        (temp_dir / "CLAUDE.md").write_text(
+            "Deploy only from main.\nShip exclusively from tags.\nDeploy only after testing.\n"
+            "1. Ask before opening port 443.\n2. Confirm before deploying.\n"
+            "3. Wait for approval before opening port 443.\n"
+        )
+        config = {"extra-clusters": {"deploy-source": ["deploy only", "ship exclusively"]}}
+        context = RepositoryContext(temp_dir)
+        assert sorted(v.line for v in ContentRepeatedDirectiveRule(config).check(context)) == [
+            2,
+            3,
+            6,
+        ]
+        limited = ContentRepeatedDirectiveRule({**config, "similarity-max-directives": 2})
+        assert sorted(v.line for v in limited.check(context)) == [2, 3]
+
     def test_short_command_names_distinguish_gates(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
             "# Rules\n\n"

@@ -21,7 +21,7 @@ unnecessary tokens and can create conflicting nuances without improving
 behavior. Every repeat also uses instruction budget that could be used for
 other rules (see `content-instruction-budget`).
 
-The rule detects two forms of repetition within a single file:
+The rule detects three forms of repetition within a file.
 
 - **Repeated directives** — two imperative lines that are identical or
   nearly identical after normalization (markdown stripped, lowercased).
@@ -43,12 +43,17 @@ deleting production data") are separate gates, and keeping each one inline
 at its risky step is good practice. A gate whose sentence names no action
 ("Wait for approval.") gates the step around it and is never compared.
 
+Word overlap is an estimate. When both gates name inline code, they
+must share at least one code span. This keeps `make lint` and `make test`
+separate. When both specify numbers, such as ports, the numbers must
+match too.
+
 An `extra-clusters` entry declares that its patterns *are* the policy, so
 any two lines that match one cluster are reported, whatever else the
 lines say.
 
-Directives are compared line by line across sections within a file. Both forms
-report at **info**: deciding whether two similar instructions are redundant
+Directives are compared line by line across sections within a file. All three
+default to **info**. Deciding whether two similar instructions are redundant
 or intentionally distinct is a developer choice, so the rule surfaces the
 opportunity without failing a build. You can raise `severity` to `warning` or
 `error` in `.skillsaw.yaml` for stricter enforcement; gate and cluster
@@ -115,7 +120,8 @@ rules:
 ```
 
 `similarity-max-directives` caps the number of directives evaluated per file (default 1500),
-and the number of gate or cluster matches compared per file.
+and the number of approval gates compared per file. Custom policy clusters
+compare each later match with the first and have no pairwise limit.
 Raise this setting if you maintain exceptionally large instruction files.
 
 Suppress an intentional repeat (e.g. a safety-critical reminder you
@@ -140,8 +146,8 @@ rules:
 | `similarity-threshold` | Similarity ratio (0-1] at or above which two directive lines in the same file are considered restatements; identical lines always fire | `0.85` |
 | `min-directive-words` | Minimum number of words a directive line must contain to participate in similarity comparison (phrase clusters are not length-limited) | `4` |
 | `min-line-distance` | Minimum number of lines between two directives before they are compared — neighboring similar bullets are usually intentional parallel structure, not repetition | `4` |
-| `similarity-max-directives` | Maximum number of directives per file entering pairwise similarity comparison; directives beyond the cap are still checked for exact repeats (a linear scan) but skip the quadratic near-duplicate stage; the same cap bounds the cluster matches per file compared against each other | `1500` |
-| `gate-action-overlap` | Share (0-1] of the shorter gated action's content words two approval gates must have in common to count as one gate stated twice; gates on unrelated actions never fire | `0.5` |
+| `similarity-max-directives` | Maximum number of directives per file entering pairwise similarity comparison; directives beyond the cap are still checked for exact repeats (a linear scan) but skip the quadratic near-duplicate stage; the same cap bounds the approval gates per file compared against each other | `1500` |
+| `gate-action-overlap` | Share (0-1] of the shorter gated action's content words two approval gates must have in common to count as one gate stated twice. Higher values require closer wording | `0.5` |
 | `extra-clusters` | Additional phrase clusters keyed by cluster name, each a list of regex patterns that express the same policy; any two different lines matching one cluster are flagged as restatements, whatever else the lines say | `{}` |
 
 
