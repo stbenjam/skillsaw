@@ -5,11 +5,12 @@ import os
 import re
 from collections import defaultdict
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Set, Tuple
 from urllib.parse import quote, unquote
 
 from skillsaw.rule import AutofixConfidence, AutofixResult, Rule, RuleViolation, Severity
 from skillsaw.context import RepositoryContext
+from skillsaw.lint_target import PluginNode, SkillNode
 from skillsaw.markdown_doc import file_span, splice
 from skillsaw.rules.builtin.content_analysis import (
     gather_all_content_blocks,
@@ -18,6 +19,18 @@ from skillsaw.paths import safe_exists, safe_resolve
 
 # RFC 3986 scheme, but two-plus characters so ``C:/path`` stays a file path.
 _URI_SCHEME = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]+:")
+
+# Claude Code expands these to the skill's and the plugin's directory, so a
+# link that starts with one resolves from that directory, not the file's.
+_SKILL_DIR_VARIABLE = "${CLAUDE_SKILL_DIR}"
+_PLUGIN_ROOT_VARIABLE = "${CLAUDE_PLUGIN_ROOT}"
+# markdown-it percent-encodes the braces in a reference-style definition's
+# destination, so recognize each variable in both spellings.
+_PATH_VARIABLE_SPELLINGS = tuple(
+    (variable, spelling)
+    for variable in (_SKILL_DIR_VARIABLE, _PLUGIN_ROOT_VARIABLE)
+    for spelling in (variable, variable.replace("{", "%7B").replace("}", "%7D"))
+)
 
 
 class ContentBrokenInternalReferenceRule(Rule):
@@ -57,6 +70,7 @@ class ContentBrokenInternalReferenceRule(Rule):
         self._paths_by_name: Optional[Dict[str, List[str]]] = None
         self._names_by_length: Dict[int, List[str]] = {}
         self._fuzzy_name_cache: Dict[str, Optional[str]] = {}
+        self._variable_roots: Optional[Dict[str, Set[str]]] = None
         violations = []
         for cf in gather_all_content_blocks(context):
             if self._is_in_template_dir(cf.path):
@@ -64,9 +78,11 @@ class ContentBrokenInternalReferenceRule(Rule):
             # Usually the file's own directory, but a block whose body is
             # injected elsewhere (a Cursor prompt hook, run from the
             # workspace) resolves its relative links from a different base.
-            link_dir = cf.link_base_dir(root)
+            block_dir = cf.link_base_dir(root)
+            variable_dirs: Optional[Dict[str, Path]] = None
             for link in cf.markdown.links():
                 target = link.href.strip()
+                link_dir, variable_prefix = block_dir, ""
                 # Skip anchors and anything with a URI scheme — not just
                 # http(s)/mailto: Codex skills link connector apps as
                 # ``app://<id>``, and editors/tools use ``vscode://`` and
@@ -78,10 +94,15 @@ class ContentBrokenInternalReferenceRule(Rule):
                     continue
                 if _URI_SCHEME.match(target):
                     continue
+                if target.startswith("$"):
+                    if variable_dirs is None:
+                        variable_dirs = self._variable_dirs(context, cf.path)
+                    owner, variable_prefix = self._expand_variable(target, variable_dirs)
+                    link_dir = owner or block_dir
                 # URI queries and fragments are not filesystem path text.
                 # Retain exact existing filenames containing '?' on hosts
                 # that permit them, just like the literal %XX fallback below.
-                with_query = target.split("#", 1)[0]
+                with_query = target[len(variable_prefix) :].split("#", 1)[0]
                 target_path = with_query.split("?", 1)[0]
                 if target_path != with_query and (
                     self._exists_in_repo(root, link_dir, with_query)
@@ -130,12 +151,18 @@ class ContentBrokenInternalReferenceRule(Rule):
                     suggestion = self._find_similar(root, link_dir, fs_path)
                     msg = f"Broken internal link: [{link.text}]({target}) — target does not exist"
                     if suggestion:
-                        msg += f" (did you mean '{suggestion}'?)"
+                        # unquote: a reference-style definition's prefix
+                        # arrives as ``$%7B...%7D``; show it as written.
+                        msg += f" (did you mean '{unquote(variable_prefix)}{suggestion}'?)"
                     elif not link.has_dest_span:
                         msg += " (reference-style link — fix the definition manually)"
                     # Keep fix inputs separate from the human message.
                     fix_data = (
-                        {"target": target, "suggestion": suggestion}
+                        {
+                            "target": target,
+                            "suggestion": suggestion,
+                            "prefix": variable_prefix,
+                        }
                         if suggestion is not None and link.has_dest_span
                         else None
                     )
@@ -149,6 +176,55 @@ class ContentBrokenInternalReferenceRule(Rule):
                         )
                     )
         return violations
+
+    def _variable_dirs(self, context: RepositoryContext, file_path: Path) -> Dict[str, Path]:
+        """Each path variable's expansion for a file: its innermost skill and plugin.
+
+        The lint tree's skill and plugin nodes say which directories those
+        are, but the file is matched by containment, not tree position: a file
+        that ``content-paths`` adds hangs off the tree root even when it lives
+        inside a skill. The project ``.claude/`` directory gets a plugin node
+        as a content container, but Claude Code sets no plugin root for it, so
+        the walk stops looking for one there rather than reaching an
+        enclosing plugin.
+        """
+        if self._variable_roots is None:
+            tree = context.lint_tree
+            plugins = [n.path for n in tree.find(PluginNode)]
+            self._variable_roots = {
+                _SKILL_DIR_VARIABLE: self._resolved_dirs(
+                    context, [n.path for n in tree.find(SkillNode)]
+                ),
+                _PLUGIN_ROOT_VARIABLE: self._resolved_dirs(
+                    context, [p for p in plugins if not context.is_project_claude_dir(p)]
+                ),
+            }
+        dirs: Dict[str, Optional[Path]] = {}
+        current = str(context.resolve_path(file_path) or file_path)
+        while len(dirs) < len(self._variable_roots):
+            parent = os.path.dirname(current)
+            if parent == current:
+                break
+            current = parent
+            for variable, roots in self._variable_roots.items():
+                if variable not in dirs and current in roots:
+                    dirs[variable] = Path(current)
+            if _PLUGIN_ROOT_VARIABLE not in dirs and context.is_project_claude_dir(Path(current)):
+                dirs[_PLUGIN_ROOT_VARIABLE] = None
+        return {variable: d for variable, d in dirs.items() if d is not None}
+
+    @staticmethod
+    def _resolved_dirs(context: RepositoryContext, paths: List[Path]) -> Set[str]:
+        return {str(r) for r in map(context.resolve_path, paths) if r is not None}
+
+    @staticmethod
+    def _expand_variable(target: str, dirs: Dict[str, Path]) -> Tuple[Optional[Path], str]:
+        """The directory and the prefix to strip when ``target`` starts with a variable."""
+        for variable, spelling in _PATH_VARIABLE_SPELLINGS:
+            if target.startswith(spelling + "/") and variable in dirs:
+                rest = target[len(spelling) :].lstrip("/")
+                return dirs[variable], target[: len(target) - len(rest)]
+        return None, ""
 
     @staticmethod
     def _exists_in_repo(root: Path, link_dir: Path, rel_path: str) -> bool:
@@ -252,9 +328,10 @@ class ContentBrokenInternalReferenceRule(Rule):
                 continue
             old_target = v.fix_data.get("target")
             suggestion = v.fix_data.get("suggestion")
-            if not isinstance(old_target, str) or not isinstance(suggestion, str):
+            prefix = v.fix_data.get("prefix", "")
+            if not all(isinstance(value, str) for value in (old_target, suggestion, prefix)):
                 continue
-            fixes_by_file[v.file_path].append((old_target, suggestion, v))
+            fixes_by_file[v.file_path].append((old_target, suggestion, prefix, v))
 
         results: List[AutofixResult] = []
         for fpath, replacements in fixes_by_file.items():
@@ -265,7 +342,7 @@ class ContentBrokenInternalReferenceRule(Rule):
             edits = []
             violations_fixed = []
             used_spans = set()
-            for old_target, suggestion, v in replacements:
+            for old_target, suggestion, prefix, v in replacements:
                 if v.block is None or v.file_line is None:
                     continue
                 # Preserve the exact query and fragment, including empty
@@ -299,7 +376,7 @@ class ContentBrokenInternalReferenceRule(Rule):
                     # `](...)` is not parseable markdown — the link would be
                     # silently destroyed. Paths without special characters
                     # pass through unchanged.
-                    dest = quote(suggestion, safe="/")
+                    dest = prefix + quote(suggestion, safe="/")
                     edits.append((link.dest_file_line, span[0], span[1], dest + suffix))
                     violations_fixed.append(v)
                     break
