@@ -14449,9 +14449,9 @@ class TestMirrorCopies:
     """Findings repeated by a mirrored copy of a skill or agent are reported once.
 
     The fixture's ``scripts/sync-agents.sh`` copies ``.agents/`` into
-    ``.claude/`` and stamps each Markdown copy after its frontmatter, so the
-    ``.claude/`` files are the original plus one generated-file line. Its
-    ``deploy-check`` copy was hand-edited afterwards and no longer mirrors.
+    ``.claude/`` and stamps skill entry points and agent files after their
+    frontmatter. References are copied unchanged. The ``deploy-check``
+    copy has a manual edit.
     """
 
     FIXTURE = "mirror-copies"
@@ -14459,6 +14459,17 @@ class TestMirrorCopies:
     @staticmethod
     def _found(r):
         return sorted((v["rule_id"], v["file_path"], v["line"]) for v in violations(r))
+
+    def test_mirrors_do_not_inflate_lint_or_badge_grade(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        before = summary(run_lint(repo, "--rule", "content-weak-language"))["grade"]
+        badge = run_cli(["badge", str(repo)])
+        assert badge.returncode == 0, badge.stderr
+        assert f"across ~{before['content_tokens']:,} content tokens" in badge.stdout
+        copy = repo / ".claude/skills/release-notes/SKILL.md"
+        copy.unlink()
+        after = summary(run_lint(repo, "--rule", "content-weak-language"))["grade"]
+        assert before == after
 
     def test_mirrored_findings_report_on_the_original_only(self, tmp_path):
         repo = copy_fixture(self.FIXTURE, tmp_path)

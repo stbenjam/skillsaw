@@ -1,5 +1,5 @@
 #!/bin/sh
-# Mirror .agents/{skills,agents} into .claude/, stamping each Markdown copy.
+# Mirror .agents/{skills,agents} into .claude/, stamping skill entry points and agents.
 set -eu
 for kind in skills agents; do
   rm -rf ".claude/$kind"

@@ -5,17 +5,10 @@ generator writes ``.claude/skills/x/SKILL.md`` from ``.agents/skills/x``, or a
 release copies a packaged skill into the maintainer tree. Each copy is linted
 on its own, so every finding in the original appears once per copy.
 
-Files are grouped by a hash of their text with generator-stamp lines (``<!--
-Generated from ... Do not edit. -->``) removed. Within a group, a finding on a
-copy is dropped only when the group's canonical file reports the same finding:
-same rule, severity, line (mapped across removed stamp lines) and message
-(with the "line N" references a stamp shifts ignored).
-Only rules whose findings the text alone decides take part
-(:data:`~skillsaw.generated.MIRROR_COPY_RULES`): a relative reference resolves
-against each copy's own directory, so the same broken link is a separate
-defect in each. A finding unique to a copy, such as one only its parser role
-produces, is kept, and once the canonical file is fixed its copies report
-again until they are regenerated.
+Compare files after removing a leading generator stamp. Choose the preferred
+path separately for each finding, since a copy parsed as a different kind of
+agent can have findings the original lacks. Reference and budget rules still
+run per consumer.
 """
 
 from __future__ import annotations
@@ -25,13 +18,15 @@ import logging
 import re
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Callable, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Callable, Dict, Iterable, Iterator, List, Optional, Tuple
 
 from .generated import MIRROR_COPY_RULES
 from .paths import relative_to_str
-from .utils import has_generated_marker, read_text
+from .markdown_doc import MarkdownDoc
+from .utils import FRONTMATTER_RE_EMPTY_OK, has_generated_marker, read_text
 
 if TYPE_CHECKING:
+    from .context import RepositoryContext
     from .rule import RuleViolation
 
 logger = logging.getLogger(__name__)
@@ -39,38 +34,68 @@ logger = logging.getLogger(__name__)
 # A same-file line a message quotes ("restates the gate at line 54"); a
 # stamp shifts it. Other numbers, such as another file's ``path:line``, must
 # still match exactly.
-_LINE_REFERENCE = re.compile(r"\bline \d+")
+_LINE_REFERENCE = re.compile(r"\bline (\d{1,9})\b")
 
 
 @dataclass(frozen=True)
 class _Mirror:
     digest: str
-    stamped: bool
-    # File line (1-based) -> line in the stamp-free text; stamp lines map to None.
-    line_map: Tuple[Optional[int], ...]
+    stamp_line: Optional[int]
+    lines: int
 
 
 def _mirror(text: str) -> _Mirror:
-    kept: List[str] = []
-    line_map: List[Optional[int]] = []
-    for line in text.split("\n"):
-        # The lenient stamp test only decides grouping. A wrong guess costs
-        # nothing: a finding is dropped only if the canonical file has it too.
-        if has_generated_marker(line):
-            line_map.append(None)
-        else:
-            kept.append(line)
-            line_map.append(len(kept))
-    digest = hashlib.sha256("\n".join(kept).encode("utf-8", "surrogatepass")).hexdigest()
-    return _Mirror(digest, len(kept) < len(line_map), tuple(line_map))
+    """Ignore one standalone banner at the start of the Markdown body."""
+    header = FRONTMATTER_RE_EMPTY_OK.match(text)
+    start = header.end() if header else 0
+    end = text.find("\n", start)
+    if end < 0:
+        end = len(text)
+    line = text[start:end]
+    stamp_line = None
+    lines = text.count("\n") + 1
+    if has_generated_marker(line):
+        comments = MarkdownDoc(line).html_comments()
+        if len(comments) == 1 and line.strip() == f"<!--{comments[0].text}-->":
+            stamp_line = text.count("\n", 0, start) + 1
+            text = text[:start] + text[end + 1 :]
+    digest = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+    return _Mirror(digest, stamp_line, lines)
 
 
 def _canonical_order(root: Path, path: Path, mirror: _Mirror) -> tuple:
     """Prefer an unstamped file, then one outside hidden tool directories."""
-    relative = relative_to_str(path, root) or str(path)
-    parts = relative.split("/")
+    parts = path.parts[len(root.parts) :]
     hidden = any(part.startswith(".") for part in parts[:-1])
-    return (mirror.stamped, hidden, len(parts), relative)
+    return (mirror.stamp_line is not None, hidden, len(parts), parts)
+
+
+def _groups(paths: Iterable[Path], root: Path) -> Iterator[List[Tuple[Path, _Mirror]]]:
+    groups: Dict[str, List[Tuple[Path, _Mirror]]] = {}
+    for path in paths:
+        text = read_text(path)
+        if text:
+            mirror = _mirror(text)
+            groups.setdefault(mirror.digest, []).append((path, mirror))
+    for members in groups.values():
+        if len(members) > 1:
+            members.sort(key=lambda m: _canonical_order(root, m[0], m[1]))
+            yield members
+
+
+def authored_content_tokens(context: "RepositoryContext") -> int:
+    """Use the same mirror groups for lint and badge grade density."""
+    from .blocks.gather import gather_editorial_content_blocks
+
+    tokens: Dict[Path, int] = {}
+    for block in gather_editorial_content_blocks(context):
+        if not block.in_suppressed_content:
+            path = block.resolved_path
+            tokens[path] = tokens.get(path, 0) + block.estimate_tokens()
+    total = sum(tokens.values())
+    for members in _groups(tokens, context.root_path):
+        total -= sum(tokens[path] for path, _ in members[1:])
+    return total
 
 
 def drop_mirror_duplicates(
@@ -86,23 +111,16 @@ def drop_mirror_duplicates(
     if len(by_path) < 2:
         return violations
 
-    groups: Dict[str, List[Tuple[Path, _Mirror]]] = {}
-    for path in by_path:
-        text = read_text(path)
-        if text:
-            mirror = _mirror(text)
-            groups.setdefault(mirror.digest, []).append((path, mirror))
-
     duplicates = set()
-    for members in groups.values():
-        if len(members) < 2:
-            continue
-        members.sort(key=lambda m: _canonical_order(root, m[0], m[1]))
-        canonical_path, canonical = members[0]
-        reported = {_key(v, canonical) for v in by_path[canonical_path]}
-        for path, mirror in members[1:]:
+    for members in _groups(by_path, root):
+        reported: Dict[tuple, Path] = {}
+        for path, mirror in members:
             for v in by_path[path]:
-                if _key(v, mirror) in reported:
+                key = _key(v, mirror)
+                if key is None:
+                    continue
+                canonical_path = reported.setdefault(key, path)
+                if canonical_path != path:
                     duplicates.add(id(v))
                     logger.info(
                         "Suppressed %-30s %s (repeats the finding in mirrored %s)",
@@ -115,10 +133,17 @@ def drop_mirror_duplicates(
     return [v for v in violations if id(v) not in duplicates]
 
 
-def _key(v: "RuleViolation", mirror: _Mirror) -> tuple:
+def _key(v: "RuleViolation", mirror: _Mirror) -> Optional[tuple]:
     line = v.file_line
+    message = v.message
+    stamp = mirror.stamp_line
     if line is not None:
-        mapped = mirror.line_map[line - 1] if 0 < line <= len(mirror.line_map) else None
-        # A finding on a stamp line, or past the end, has no counterpart.
-        line = mapped if mapped is not None else ("unmapped", line)
-    return (v.rule_id, v.severity, line, _LINE_REFERENCE.sub("line #", v.message))
+        if line == stamp or not 0 < line <= mirror.lines:
+            return None
+        if stamp and line > stamp:
+            line -= 1
+    if stamp:
+        message = _LINE_REFERENCE.sub(
+            lambda m: f"line {int(m[1]) - 1}" if int(m[1]) > stamp else m[0], message
+        )
+    return (v.rule_id, v.severity, line, message)

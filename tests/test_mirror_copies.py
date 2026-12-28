@@ -1,10 +1,10 @@
 """Unit tests for dropping findings a mirrored copy repeats."""
 
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import pytest
 
-from skillsaw.mirror_copies import drop_mirror_duplicates
+from skillsaw.mirror_copies import _canonical_order, _mirror, drop_mirror_duplicates
 from skillsaw.rule import RuleViolation, Severity
 from skillsaw.utils import has_generated_marker
 
@@ -166,3 +166,44 @@ def test_generated_marker_recognizes_common_stamps(stamp):
 
 def test_generated_marker_ignores_prose_about_generation():
     assert not has_generated_marker("Release notes are generated from merged pull requests.")
+
+
+def test_windows_path_order_prefers_visible_then_shallow():
+    root = PureWindowsPath("C:/repo")
+    mirror = _mirror(SKILL)
+    paths = [root / name for name in (".agents/x.md", "a/b/x.md", "z/x.md")]
+    assert sorted(paths, key=lambda path: _canonical_order(root, path, mirror)) == paths[::-1]
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        "Do not edit manually. Handle {} gracefully.\n",
+        "```\nGenerated from {}. Do not edit.\n```\n",
+    ],
+)
+def test_marker_in_prose_or_example_does_not_make_mirrors(tmp_path, template):
+    files = [_write(tmp_path, name, template.format(name) + SKILL) for name in ("a.md", "b.md")]
+    findings = [_finding(path, 8 + template.count("\n")) for path in files]
+    assert _drop(findings, tmp_path) == (findings, [])
+
+
+def test_stamp_lines_never_match(tmp_path):
+    files = [
+        _write(tmp_path, name, f"<!-- Generated from {name}. Do not edit. -->\n" + SKILL)
+        for name in ("a.md", "b.md")
+    ]
+    first, second = [_finding(path, 1) for path in files]
+    common, duplicate = [_finding(path, 9) for path in files]
+    assert _drop([first, second, common, duplicate], tmp_path) == (
+        [first, second, common],
+        [duplicate],
+    )
+
+
+def test_preferred_path_is_chosen_per_finding(tmp_path):
+    a, b, c = [_write(tmp_path, name, SKILL) for name in ("a.md", "b.md", "c.md")]
+    unrelated = _finding(a, 8)
+    routing = [_finding(path, 3, "content-description-routing") for path in (b, c)]
+    assert _drop(routing, tmp_path) == ([routing[0]], [routing[1]])
+    assert _drop([unrelated, *routing], tmp_path) == ([unrelated, routing[0]], [routing[1]])

@@ -161,14 +161,16 @@ Ruler or Rulesync. A script copies `.agents/skills/` into `.claude/skills/`,
 or a release copies a packaged skill into the maintainer tree. skillsaw lints
 every copy in its own parser role, and reports a repeated finding once.
 
-Files whose text is identical are mirrors of each other. A line carrying a
-generated-file stamp, such as `<!-- Generated from .agents/skills. Do not
-edit. -->` or `AUTO-GENERATED — DO NOT EDIT`, is ignored for that comparison.
-In each group of mirrors, one file is canonical: an unstamped file over a
-stamped one, then a file outside hidden tool directories, then the shallower
-path. A finding on another mirror is dropped when the canonical file reports
-the same finding, with the same rule, severity and message, on the matching
-line after the stamp is accounted for.
+Files with identical text are mirrors. The comparison ignores one
+generated-file comment such as `<!-- Generated from .agents/skills. Do not edit. -->`
+on the first line after any frontmatter. Ordinary prose and fenced examples
+remain part of the comparison.
+
+For each matching finding, skillsaw prefers an unstamped file, then a file
+outside hidden directories, then the shallower path. The rule, severity,
+message and line must agree after accounting for the stamp. If only two of
+three copies report a finding, skillsaw keeps it on the preferred one of
+those two.
 
 Only findings that the text alone decides are deduplicated: the editorial
 rules suppressed on verified generator copies, such as `content-weak-language`
@@ -189,9 +191,10 @@ Nothing a copy reports on its own is dropped:
 - Once you fix the canonical file, its copies report the finding again until
   you regenerate them.
 
-None of the deduplicated rules has an autofix, so `skillsaw fix` is
-unaffected. A baseline records the canonical finding only, and that baseline
-also covers the copies.
+Deduplication preserves per-copy fixes. A baseline records the preferred
+finding and covers its copies. Both `skillsaw lint` and `skillsaw badge`
+count mirrored content once when calculating the grade. Rules that skip
+generated files also recognize “Generated from … Do not edit” banners.
 
 To skip a generated tree entirely, list it under `exclude` in `.skillsaw.yaml`.
 That also turns off the checks unique to the copy.

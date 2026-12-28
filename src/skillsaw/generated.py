@@ -42,7 +42,7 @@ EDITORIAL_COPY_RULES = frozenset(
     }
 )
 
-# A mirror is a byte-for-byte copy elsewhere in the tree. Its findings repeat
+# Mirrors have identical text after removing a generator stamp. Findings repeat
 # the original's only where the text alone decides them: references resolve
 # against each copy's own directory, and size budgets count per consumer.
 # Section length is text-only, but stays out of the generator set above

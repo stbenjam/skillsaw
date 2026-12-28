@@ -107,7 +107,7 @@ def _run_badge(args):
     finally:
         rule_progress.clear()
 
-    from ..blocks.gather import gather_editorial_content_blocks
+    from ..mirror_copies import authored_content_tokens
     from ..grade import compute_grade
     from ..linter import ADVISORY_RULE_IDS
 
@@ -116,13 +116,7 @@ def _run_badge(args):
     # like the lint command does.
     violations = [v for v in violations if v.rule_id not in ADVISORY_RULE_IDS]
 
-    # Count distinct authored prose, excluding recognized generator copies,
-    # identical source views and APM output. All remain in the lint tree.
-    content_tokens = sum(
-        b.estimate_tokens()
-        for b in gather_editorial_content_blocks(context)
-        if not b.in_suppressed_content
-    )
+    content_tokens = authored_content_tokens(context)
     grade = compute_grade(violations, content_tokens)
 
     badge_path = args.output or (context.root_path / _BADGE_FILENAME)
