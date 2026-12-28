@@ -1,8 +1,8 @@
 """
 Markdown AST facade for skillsaw.
 
-Parses markdown once with markdown-it-py (strict CommonMark) and exposes the
-structural pieces rules need — links, code spans, fences, HTML comments,
+Parses CommonMark with markdown-it-py and reads GFM table ranges on demand.
+Exposes the structural pieces rules need — links, code spans, fences, HTML comments,
 headings, GFM tables, prose lines, and plain-text segments — with exact
 source positions.
 
@@ -127,9 +127,13 @@ def _parse_cached(body: str):
 
 
 @lru_cache(maxsize=32)
-def _parse_tables_cached(body: str):
-    """Block-only GFM parse of *body*, for table structure alone."""
-    return _TABLE_PARSER.parse(body)
+def _table_ranges(body: str) -> Tuple[Tuple[int, int, bool], ...]:
+    """Cache only the table ranges so cell tokens can be released."""
+    return tuple(
+        (token.map[0], token.map[1], token.level > 0)
+        for token in _TABLE_PARSER.parse(body)
+        if token.type == "table_open" and token.map
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1036,20 +1040,17 @@ class MarkdownDoc:
         if self._tables is not None:
             return list(self._tables)
         result: List[MarkdownTable] = []
-        # Every table row needs a pipe; skip the extra parse when none can exist.
         if "|" in self.body:
-            for token in _parse_tables_cached(self.body):
-                if token.type == "table_open" and token.map:
-                    start, end = token.map
-                    result.append(
-                        MarkdownTable(
-                            body_line_start=start + 1,
-                            body_line_end=end,
-                            file_line_start=self.file_line(start + 1),
-                            file_line_end=self.file_line(end),
-                            nested=token.level > 0,
-                        )
+            for start, end, nested in _table_ranges(self.body):
+                result.append(
+                    MarkdownTable(
+                        body_line_start=start + 1,
+                        body_line_end=end,
+                        file_line_start=self.file_line(start + 1),
+                        file_line_end=self.file_line(end),
+                        nested=nested,
                     )
+                )
         self._tables = result
         return list(result)
 

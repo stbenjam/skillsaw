@@ -71,7 +71,7 @@ class ContentSectionLengthRule(Rule):
                 )
 
             # Tables are already structured for lookup: splitting one under
-            # more headings degrades it, and context-budget covers its cost.
+            # more headings makes it harder to use.
             # Measure only the rest of an over-long section, and parse tables
             # only once some section is over the limit.
             table_lines: Optional[Set[int]] = None

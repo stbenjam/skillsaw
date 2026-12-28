@@ -7612,6 +7612,7 @@ class TestUnlinkedInternalReferenceSignal:
         assert found[0]["fixable"] is True
 
 
+@pytest.mark.integration
 class TestSectionLengthTables:
     """A lookup table is not a long section; long prose beside it still is."""
 

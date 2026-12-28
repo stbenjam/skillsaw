@@ -10,10 +10,12 @@ attention — and the ones in the middle lose.
 The estimate covers a section's prose and lists. Code blocks and
 markdown tables don't count. A table is already structured
 for lookup (a rule catalogue, a flag reference), so splitting it under
-more headings would make it harder to use, and
-[`context-budget`](context-budget.md) already covers what it costs to
-load. A section that pairs a long table with long prose still reports,
-measured on the prose alone, and the message says tables were excluded.
+more headings would make it harder to use. A section with long prose
+beside a table still reports the prose estimate.
+
+[`context-budget`](context-budget.md) includes tables in categories
+with a configured limit. Set `limits.skill-ref` on that rule to budget
+skill reference files.
 
 ## Examples
 
