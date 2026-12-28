@@ -35,12 +35,15 @@ class ContentInconsistentTerminologyRule(Rule):
                 re.compile(r"\bcodebase\b", re.IGNORECASE),
             ],
         ),
+        # GitLab's "merge request" is not a variant of GitHub's "pull
+        # request": it names the other forge's object (merge request
+        # pipelines, ``CI_MERGE_REQUEST_*``), so multi-forge projects must
+        # use both terms.
         (
-            "PR/pull request/merge request",
+            "PR/pull request",
             [
                 re.compile(r"\bPRs?\b"),
                 re.compile(r"\bpull\s+requests?\b", re.IGNORECASE),
-                re.compile(r"\bmerge\s+requests?\b", re.IGNORECASE),
             ],
         ),
         (
@@ -55,6 +58,9 @@ class ContentInconsistentTerminologyRule(Rule):
     # Functions and methods name distinct concepts in ordinary technical
     # prose. Keep the configurable group for teams that explicitly want it.
     _OPT_IN_GROUPS = frozenset({"function/method"})
+
+    # Former group names still accepted as ``groups`` keys.
+    _GROUP_ALIASES = {"PR/pull request/merge request": "PR/pull request"}
 
     MIN_FILES = 2
 
@@ -89,7 +95,11 @@ class ContentInconsistentTerminologyRule(Rule):
             )
         valid_names = [name for name, _ in self._TERM_GROUPS]
         overrides: Dict[str, Optional[Severity]] = {}
-        for name, value in raw.items():
+        # Former names first, so a current key set alongside one wins
+        # whatever their order in the config.
+        items = sorted(raw.items(), key=lambda item: item[0] not in self._GROUP_ALIASES)
+        for name, value in items:
+            name = self._GROUP_ALIASES.get(name, name)
             if name not in valid_names:
                 raise ValueError(
                     f"Unknown terminology group '{name}' for rule "
