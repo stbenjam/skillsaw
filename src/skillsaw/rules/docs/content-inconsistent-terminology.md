@@ -38,6 +38,11 @@ body) and inline code spans (e.g. a path like `` `.planning/codebase/foo.md` ``)
 are excluded, since they're a different register than the prose choice
 this rule is checking.
 
+"Merge request" is not part of the `PR/pull request` group. It is GitLab's
+name for its own object (merge request pipelines, `CI_MERGE_REQUEST_*`
+variables), so a project that supports both GitHub and GitLab uses both
+terms correctly.
+
 The `function/method` group is off by default: Python functions, Go methods,
 HTTP methods and research methods name different concepts. Enable it only
 when your project's vocabulary treats these terms as interchangeable:
@@ -58,9 +63,11 @@ rules:
     severity: error
     groups:
       directory/folder: off
-      PR/pull request/merge request: warning
+      PR/pull request: warning
 ```
 
 Valid group names: `directory/folder`, `repo/repository/codebase`,
-`PR/pull request/merge request`, `function/method`. Valid values: `off`
-(or `false`) to disable, or a severity (`error`, `warning`, `info`).
+`PR/pull request`, `function/method`. The former name
+`PR/pull request/merge request` is accepted as an alias for
+`PR/pull request`. Valid values: `off` (or `false`) to disable, or a
+severity (`error`, `warning`, `info`).
