@@ -7160,9 +7160,11 @@ class TestContentRepeatedDirective:
     """End-to-end tests for content-repeated-directive.
 
     The fixture CLAUDE.md repeats one directive verbatim ('Run `make
-    test` before every push.' in Testing and Releases) and restates the
-    approval policy in two wordings ('Ask before force-pushing' /
-    'Wait for approval').
+    test` before every push.' in Testing and Releases), restates the
+    force-push approval gate in two wordings ('Ask before force-pushing'
+    / 'get explicit approval before force-pushing'), and gates a
+    different action ('Wait for approval before dropping database
+    tables') that is not a restatement.
     """
 
     FIXTURE = "content/repeated-directive"
@@ -7177,9 +7179,11 @@ class TestContentRepeatedDirective:
         assert exact["file_path"].endswith("CLAUDE.md")
         assert exact["line"] == 22
         assert "line 8" in exact["message"]
-        cluster = next(v for v in vs if "approval policy" in v["message"])
-        assert cluster["line"] == 28
+        cluster = next(v for v in vs if "approval gate" in v["message"])
+        assert cluster["line"] == 32
         assert "line 15" in cluster["message"]
+        # A gate on a different action is its own gate, not a restatement.
+        assert all(v["line"] != 28 for v in vs)
 
     def test_findings_are_advisory(self, tmp_path):
         """Repetition is advice — it reports at info and leaves CI green."""

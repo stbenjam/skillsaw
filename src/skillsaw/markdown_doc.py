@@ -1104,6 +1104,24 @@ class MarkdownDoc:
             if token.type == "html_block" and token.map
         ]
 
+    def paragraph_spans(self) -> List[Tuple[int, int]]:
+        """0-based (start, end) body-line spans of every paragraph.
+
+        Paragraphs nested in list items and blockquotes are included, so a
+        hard-wrapped sentence can be followed across exactly the lines
+        CommonMark joins into one paragraph. Each paragraph holds one
+        ``inline`` token with the paragraph's span, and the only other
+        ``inline`` tokens follow a ``heading_open``; both survive the walk,
+        so the structural ``paragraph_open`` tokens need not.
+        """
+        spans: List[Tuple[int, int]] = []
+        previous = None
+        for token in self._tokens:
+            if token.type == "inline" and token.map and previous != "heading_open":
+                spans.append((token.map[0], token.map[1]))
+            previous = token.type
+        return spans
+
     # -- prose ---------------------------------------------------------------
 
     def _compute_prose(self) -> List[str]:

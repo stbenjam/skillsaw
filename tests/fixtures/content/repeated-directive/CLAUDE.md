@@ -28,3 +28,6 @@ someone else may have review comments in flight.
 Wait for approval before dropping database tables or deleting
 production data. Use the `ops-runbook` skill for the individual
 recovery procedures.
+
+Never rewrite shared history on your own: get explicit approval
+before force-pushing to a shared branch.

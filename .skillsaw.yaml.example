@@ -389,6 +389,7 @@ rules:
     # min-directive-words: 4
     # min-line-distance: 4
     # similarity-max-directives: 1500
+    # gate-action-overlap: 0.5
     # extra-clusters: {}
 
   # Warn about markdown sections longer than ~500 tokens
