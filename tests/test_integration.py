@@ -674,10 +674,8 @@ class TestMcpRegistry:
         assert "must provide a package, a remote, or an HTTPS website URL" in found["message"]
 
     def test_unrelated_package_manifests_stay_out_of_the_registry_tree(self, tmp_path):
-        # Issue #736: every package.json in a monorepo used to be attached as
-        # a Registry npm package, test fixtures included. Only the root
-        # boundary, the published package and the fixture sharing its exact
-        # coordinates can relate to server.json.
+        # Only the root boundary, the published package and the fixture
+        # sharing its exact coordinates can relate to server.json.
         repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
         tree = run_cli(["tree", repo])
         assert tree.returncode == 0, tree.stderr

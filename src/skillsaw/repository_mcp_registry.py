@@ -8,14 +8,9 @@ results for RepositoryContext.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Iterable, Iterator, TYPE_CHECKING, List, Optional, Set, Tuple
+from typing import Iterable, TYPE_CHECKING, List, Optional, Set, Tuple
 
-from .formats.mcp_registry import (
-    MCP_REGISTRY_SCHEMA_PROFILES,
-    MCP_REGISTRY_SCHEMA_VERSION,
-    is_mcp_registry_server,
-    mcp_registry_schema_version,
-)
+from .formats.mcp_registry import declared_npm_coordinates, is_mcp_registry_server
 from .paths import contained_resolve, safe_is_file, safe_resolve
 from .utils import read_json
 
@@ -104,27 +99,26 @@ class RepositoryMcpRegistryMixin:
                 manifests.append((path, resolved))
 
         coordinates: Set[Tuple[str, str]] = set()
-        boundaries: Set[Path] = set()
+        selected: Set[Path] = set()
         for server in servers:
             data, _ = read_json(server)
-            coordinates.update(_declared_package_coordinates(data))
-            self._add_enclosing_manifests(server, root, boundaries)
-        selected: Set[Path] = set()
-        for path, resolved in manifests:
-            data, _ = read_json(resolved)
-            if not isinstance(data, dict):
-                continue
-            name, version = data.get("name"), data.get("version")
-            # Malformed coordinates (a list, an object) are unhashable and
-            # identify no package; skip them as the rule's lookup does.
-            if (
-                isinstance(name, str)
-                and isinstance(version, str)
-                and (name, version) in coordinates
-            ):
-                selected.add(resolved)
-                self._add_enclosing_manifests(resolved, root, boundaries)
-        selected |= boundaries
+            coordinates.update(declared_npm_coordinates(data))
+            self._add_enclosing_manifests(server, root, selected)
+        if coordinates:
+            for _, resolved in manifests:
+                data, _ = read_json(resolved)
+                if not isinstance(data, dict):
+                    continue
+                name, version = data.get("name"), data.get("version")
+                # Malformed coordinates (a list, an object) are unhashable and
+                # identify no package; skip them as the rule's lookup does.
+                if (
+                    isinstance(name, str)
+                    and isinstance(version, str)
+                    and (name, version) in coordinates
+                ):
+                    selected.add(resolved)
+                    self._add_enclosing_manifests(resolved, root, selected)
         return [path for path, resolved in manifests if resolved in selected]
 
     def _add_enclosing_manifests(self, path: Path, root: Path, found: Set[Path]) -> None:
@@ -138,20 +132,3 @@ class RepositoryMcpRegistryMixin:
             if directory == root:
                 break
             directory = directory.parent
-
-
-def _declared_package_coordinates(data: object) -> Iterator[Tuple[str, str]]:
-    """Yield each npm ``(identifier, version)`` a server.json package entry declares."""
-    if not isinstance(data, dict):
-        return
-    version_key = mcp_registry_schema_version(data.get("$schema")) or MCP_REGISTRY_SCHEMA_VERSION
-    profile = MCP_REGISTRY_SCHEMA_PROFILES.get(version_key)
-    if profile is None:
-        return
-    packages = data.get("packages")
-    for package in packages if isinstance(packages, list) else ():
-        if isinstance(package, dict) and package.get(profile.registry_type_field) == "npm":
-            identifier = package.get("identifier")
-            version = package.get("version")
-            if isinstance(identifier, str) and isinstance(version, str):
-                yield identifier, version

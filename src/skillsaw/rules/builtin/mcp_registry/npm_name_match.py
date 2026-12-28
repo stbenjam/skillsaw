@@ -11,11 +11,7 @@ from urllib.parse import urlsplit
 from skillsaw.blocks import McpRegistryNpmPackageBlock, McpRegistryServerBlock
 from skillsaw.context import RepositoryContext
 from skillsaw.diagnostics import safe_display
-from skillsaw.formats.mcp_registry import (
-    MCP_REGISTRY_SCHEMA_PROFILES,
-    MCP_REGISTRY_SCHEMA_VERSION,
-    mcp_registry_schema_version,
-)
+from skillsaw.formats.mcp_registry import declared_npm_coordinates
 from skillsaw.paths import safe_resolve
 from skillsaw.rule import Rule, RuleViolation, Severity
 
@@ -126,35 +122,12 @@ class McpRegistryNpmNameMatchRule(Rule):
             ):
                 continue
             server_name = block.raw_data.get("name")
-            packages = block.raw_data.get("packages")
-            if (
-                not isinstance(server_name, str)
-                or is_release_source_placeholder(server_name)
-                or not isinstance(packages, list)
-            ):
+            if not isinstance(server_name, str) or is_release_source_placeholder(server_name):
                 continue
-            schema_version = (
-                mcp_registry_schema_version(block.raw_data.get("$schema"))
-                or MCP_REGISTRY_SCHEMA_VERSION
-            )
-            schema_profile = MCP_REGISTRY_SCHEMA_PROFILES.get(schema_version)
-            if schema_profile is None:
-                continue
-            for package in packages:
-                if (
-                    not isinstance(package, dict)
-                    or package.get(schema_profile.registry_type_field) != "npm"
-                ):
-                    continue
-                identifier = package.get("identifier")
-                if not isinstance(identifier, str) or is_release_source_placeholder(identifier):
-                    continue
-                package_version = package.get("version")
-                if not isinstance(package_version, str) or is_release_source_placeholder(
+            for identifier, package_version in declared_npm_coordinates(block.raw_data):
+                if is_release_source_placeholder(identifier) or is_release_source_placeholder(
                     package_version
                 ):
-                    # A missing or malformed version cannot identify the exact
-                    # local artifact whose published metadata Registry checks.
                     continue
                 references.append(_NpmReference(block, server_name, identifier, package_version))
 
