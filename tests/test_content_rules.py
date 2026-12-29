@@ -413,6 +413,12 @@ class TestContentSectionLengthRule:
         context = RepositoryContext(temp_dir)
         assert ContentSectionLengthRule().check(context) == []
 
+    def test_sparse_table_tail_does_not_count_as_prose(self, temp_dir):
+        header = "a|" * 265 + "\n" + "--|" * 265 + "\n"
+        body = header + "| Only the first column has a value in this row. |\n" * 300
+        (temp_dir / "CLAUDE.md").write_text(body)
+        assert ContentSectionLengthRule().check(RepositoryContext(temp_dir)) == []
+
     def test_long_prose_beside_table_still_reported(self, temp_dir):
         prose = [
             f"Before step {i}, confirm the staging deploy finished and the smoke tests passed."

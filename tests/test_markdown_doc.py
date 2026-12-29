@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 from skillsaw.markdown_doc import MarkdownDoc, MarkdownFence, splice
-from skillsaw.markdown_doc import _ContentMap
+from skillsaw.markdown_doc import _ContentMap, _TABLE_PARSER
 
 
 def _doc(body: str, **kwargs) -> MarkdownDoc:
@@ -376,12 +376,18 @@ class TestFences:
 
 
 class TestTables:
-    def test_sparse_table_stops_before_padding_every_cell(self):
-        # markdown-it-py 4 caps the number of empty cells it synthesizes.
+    def test_sparse_table_keeps_all_rows_without_allocating_cells(self):
         width = 265
-        body = "a|" * width + "\n" + "--|" * width + "\n" + "x|\n" * width
+        body = "a|" * width + "\n" + "--|" * width + "\n" + "x|\n" * 300
         (table,) = _doc(body).tables()
-        assert table.body_line_end < width + 2
+        assert table.body_line_end == 302
+        assert [token.type for token in _TABLE_PARSER.parse(body)] == ["table_open", "table_close"]
+
+    @pytest.mark.parametrize("boundary", ["", "# Heading", "- item", "    code", "> quote", "```"])
+    def test_table_stops_before_next_block(self, boundary):
+        body = f"Intro\n| Head |\n|---|\n| Row |\n{boundary}\nMore text.\n"
+        (table,) = _doc(body).tables()
+        assert (table.body_line_start, table.body_line_end) == (2, 4)
 
     def test_pipe_table(self):
         body = "intro\n\n| Rule | Fix |\n|------|-----|\n| a | b |\n| c | d |\n\nafter\n"

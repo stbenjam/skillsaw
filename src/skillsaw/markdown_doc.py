@@ -38,6 +38,7 @@ from functools import lru_cache
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 from markdown_it import MarkdownIt
+from markdown_it.rules_block import StateBlock, table
 
 __all__ = [
     "MarkdownDoc",
@@ -69,6 +70,34 @@ def _make_parser() -> MarkdownIt:
     return md
 
 
+def _table_range(state: StateBlock, start: int, end: int, silent: bool) -> bool:
+    """Recognize a GFM table without allocating or padding its cells."""
+    # Silent mode validates the header and delimiter with markdown-it's
+    # table rule. Its normal block pass can stop at the cell padding cap,
+    # which would leave the tail of a wide, sparse table outside the map.
+    if not table(state, start, end, True):
+        return False
+    if silent:
+        return True
+
+    # Use the same block terminators and indentation rules as markdown-it.
+    terminators = state.md.block.ruler.getRules("blockquote")
+    parent = state.parentType
+    state.parentType = "table"
+    line = start + 2
+    while line < end:
+        if state.sCount[line] < state.blkIndent or state.isEmpty(line) or state.is_code_block(line):
+            break
+        if any(rule(state, line, end, True) for rule in terminators):
+            break
+        line += 1
+    state.parentType = parent
+    state.push("table_open", "table", 1).map = [start, line]
+    state.push("table_close", "table", -1)
+    state.line = line
+    return True
+
+
 _PARSER = _make_parser()
 
 # The main parser stays CommonMark: enabling GFM tables there would split
@@ -76,6 +105,7 @@ _PARSER = _make_parser()
 # accessor sees. Table structure comes from a separate block-only parse
 # (no inline pass), which is cheap and run only on demand by ``tables()``.
 _TABLE_PARSER = MarkdownIt().enable("table").disable(["inline", "text_join"])
+_TABLE_PARSER.block.ruler.at("table", _table_range, {"alt": ["paragraph", "reference"]})
 
 _REF_DEF_RE = re.compile(r"^[ \t]{0,3}\[([^\]]+)\]:[ \t]+")
 
@@ -128,7 +158,7 @@ def _parse_cached(body: str):
 
 @lru_cache(maxsize=32)
 def _table_ranges(body: str) -> Tuple[Tuple[int, int, bool], ...]:
-    """Cache only the table ranges so cell tokens can be released."""
+    """Cache only the mapped lines and nesting status."""
     return tuple(
         (token.map[0], token.map[1], token.level > 0)
         for token in _TABLE_PARSER.parse(body)
