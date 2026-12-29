@@ -3155,6 +3155,29 @@ class TestContentBrokenInternalReferenceAutofix:
             assert rule.fix(context, found) == []
             assert path.read_text() == "Read [the guide](docs/new-user-link.md).\n"
 
+    def test_repeated_link_suggestions_are_cached_per_check(self, temp_dir, monkeypatch):
+        for folder in ("alpha", "beta"):
+            (temp_dir / folder).mkdir()
+            (temp_dir / folder / "guide.md").write_text("# Guide\n")
+        (temp_dir / "CLAUDE.md").write_text("Read [guide](docs/guide.md).\n" * 3)
+        rule = ContentBrokenInternalReferenceRule()
+        calls = []
+        find = rule._find_similar
+
+        def counted(root, directory, target):
+            calls.append((directory, target))
+            return find(root, directory, target)
+
+        monkeypatch.setattr(rule, "_find_similar", counted)
+        found = rule.check(RepositoryContext(temp_dir))
+        assert len(found) == 3 and not any(v.fixable for v in found)
+        assert len(calls) == 1
+
+        (temp_dir / "beta" / "guide.md").unlink()
+        found = rule.check(RepositoryContext(temp_dir))
+        assert len(found) == 3 and all(v.fixable for v in found)
+        assert len(calls) == 2
+
     def test_suggests_similar_filename(self, temp_dir):
         """Broken link should suggest a similar existing file."""
         (temp_dir / "docs").mkdir()

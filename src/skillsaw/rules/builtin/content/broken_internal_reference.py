@@ -71,6 +71,7 @@ class ContentBrokenInternalReferenceRule(Rule):
         self._names_by_length: Dict[int, List[str]] = {}
         self._fuzzy_name_cache: Dict[str, Optional[str]] = {}
         self._variable_roots: Optional[Dict[str, Set[str]]] = None
+        suggestions: Dict[Tuple[Path, str], Optional[str]] = {}
         violations = []
         for cf in gather_all_content_blocks(context):
             if self._is_in_template_dir(cf.path):
@@ -148,7 +149,10 @@ class ContentBrokenInternalReferenceRule(Rule):
                     )
                     continue
                 if not safe_exists(resolved):
-                    suggestion = self._find_similar(root, link_dir, fs_path)
+                    key = (link_dir, fs_path)
+                    if key not in suggestions:
+                        suggestions[key] = self._find_similar(root, link_dir, fs_path)
+                    suggestion = suggestions[key]
                     msg = f"Broken internal link: [{link.text}]({target}) — target does not exist"
                     if suggestion:
                         # unquote: a reference-style definition's prefix
