@@ -1,7 +1,7 @@
 # Runtime dependencies
 PyYAML>=6.0
 ruamel.yaml>=0.18
-markdown-it-py>=3,<5
+markdown-it-py>=4,<5
 jsonschema>=4.18,<5
 json5>=0.12,<1
 wcmatch>=10,<14

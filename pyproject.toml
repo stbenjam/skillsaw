@@ -30,7 +30,7 @@ dependencies = [
     "pathspec>=1,<2",
     "PyYAML>=6.0",
     "ruamel.yaml>=0.18",
-    "markdown-it-py>=3,<5",
+    "markdown-it-py>=4,<5",
     "jsonschema>=4.18,<5",
     # Native OpenClaw manifests use JSON5; parse without executing plugin code.
     "json5>=0.12,<1",

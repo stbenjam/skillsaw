@@ -376,6 +376,13 @@ class TestFences:
 
 
 class TestTables:
+    def test_sparse_table_stops_before_padding_every_cell(self):
+        # markdown-it-py 4 caps the number of empty cells it synthesizes.
+        width = 265
+        body = "a|" * width + "\n" + "--|" * width + "\n" + "x|\n" * width
+        (table,) = _doc(body).tables()
+        assert table.body_line_end < width + 2
+
     def test_pipe_table(self):
         body = "intro\n\n| Rule | Fix |\n|------|-----|\n| a | b |\n| c | d |\n\nafter\n"
         (table,) = _doc(body).tables()
