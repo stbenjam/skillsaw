@@ -70,6 +70,13 @@ def test_stamped_copy_maps_lines_across_the_stamp(tmp_path):
     assert [v.file_path for v in dropped] == [copy]
 
 
+def test_unstamped_source_wins_even_in_a_hidden_directory(tmp_path):
+    source = _write(tmp_path, ".agents/skills/release-notes/SKILL.md", SKILL)
+    copy = _write(tmp_path, "skills/release-notes/SKILL.md", _stamped(SKILL))
+    kept, _ = _drop([_finding(copy, 9), _finding(source, 8)], tmp_path)
+    assert [v.file_path for v in kept] == [source]
+
+
 def test_numbers_quoted_in_messages_shift_with_the_stamp(tmp_path):
     source = _write(tmp_path, ".agents/skills/release-notes/SKILL.md", SKILL)
     copy = _write(tmp_path, ".claude/skills/release-notes/SKILL.md", _stamped(SKILL))

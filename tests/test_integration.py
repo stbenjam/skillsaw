@@ -14518,6 +14518,19 @@ class TestMirrorCopies:
         after = summary(run_lint(repo, "--rule", "content-weak-language"))["grade"]
         assert before == after
 
+    def test_excluding_the_original_keeps_the_copy_finding(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        config = repo / ".skillsaw.yaml"
+        config.write_text(
+            'version: "99.0.0"\nrules:\n  content-weak-language:\n    exclude: [".agents/**"]\n'
+        )
+        result = run_lint(repo, "--rule", "content-weak-language", config=config)
+        assert (
+            "content-weak-language",
+            ".claude/skills/release-notes/SKILL.md",
+            13,
+        ) in self._found(result)
+
     def test_mirrored_findings_report_on_the_original_only(self, tmp_path):
         repo = copy_fixture(self.FIXTURE, tmp_path)
         assert self._found(run_lint(repo)) == [
