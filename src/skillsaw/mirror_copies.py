@@ -98,18 +98,18 @@ def authored_content_tokens(context: "RepositoryContext") -> int:
     return total
 
 
-def drop_mirror_duplicates(
+def mirror_duplicate_ids(
     violations: List["RuleViolation"],
     root: Path,
     resolve: Callable[[Path], Optional[Path]],
-) -> List["RuleViolation"]:
-    """Return *violations* without the findings a mirrored copy repeats."""
+) -> set[int]:
+    """Identify repeated findings before baseline matching consumes any of them."""
     by_path: Dict[Path, List["RuleViolation"]] = {}
     for v in violations:
         if v.file_path is not None and v.rule_id in MIRROR_COPY_RULES:
             by_path.setdefault(resolve(v.file_path) or v.file_path, []).append(v)
     if len(by_path) < 2:
-        return violations
+        return set()
 
     duplicates = set()
     for members in _groups(by_path, root):
@@ -128,9 +128,7 @@ def drop_mirror_duplicates(
                         v.file_path,
                         relative_to_str(canonical_path, root) or canonical_path,
                     )
-    if not duplicates:
-        return violations
-    return [v for v in violations if id(v) not in duplicates]
+    return duplicates
 
 
 def _key(v: "RuleViolation", mirror: _Mirror) -> Optional[tuple]:

@@ -4,7 +4,7 @@ from pathlib import Path, PureWindowsPath
 
 import pytest
 
-from skillsaw.mirror_copies import _canonical_order, _mirror, drop_mirror_duplicates
+from skillsaw.mirror_copies import _canonical_order, _mirror, mirror_duplicate_ids
 from skillsaw.rule import RuleViolation, Severity
 from skillsaw.utils import has_generated_marker
 
@@ -46,9 +46,10 @@ def _finding(path: Path, line, rule="content-weak-language", message=None):
 
 def _drop(violations, root):
     """(kept, dropped) for *violations*."""
-    kept = drop_mirror_duplicates(violations, root, lambda p: p.resolve())
-    kept_ids = {id(v) for v in kept}
-    return kept, [v for v in violations if id(v) not in kept_ids]
+    repeats = mirror_duplicate_ids(violations, root, lambda p: p.resolve())
+    return [v for v in violations if id(v) not in repeats], [
+        v for v in violations if id(v) in repeats
+    ]
 
 
 def test_byte_identical_copy_reports_once(tmp_path):

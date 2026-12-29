@@ -38,7 +38,9 @@ def _run_baseline(args):
         sys.exit(1)
 
     include_info = args.include_info or config.effective_fail_level() == "info"
-    violations = [v for v in linter.run() if include_info or v.severity != Severity.INFO]
+    violations = [
+        v for v in linter.run(include_mirrors=True) if include_info or v.severity != Severity.INFO
+    ]
     if context.lint_tree_errors:
         for message in context.lint_tree_errors:
             print(f"Error: {message}", file=sys.stderr)
