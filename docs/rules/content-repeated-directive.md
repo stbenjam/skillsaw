@@ -48,8 +48,9 @@ must share at least one code span. This keeps `make lint` and `make test`
 separate. When both specify numbers, such as ports, the numbers must
 match too.
 
-`min-line-distance` applies to directives and approval gates. Its default
-of 4 skips nearby list items and phrases in a single wrapped sentence.
+`min-line-distance` applies to directives and approval gates. By default,
+the rule skips pairs less than four lines apart. It compares lines 1 and 5
+even when they belong to the same wrapped sentence.
 
 An `extra-clusters` entry declares that its patterns *are* the policy, so
 any two lines that match one cluster are reported, whatever else the
