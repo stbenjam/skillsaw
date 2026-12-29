@@ -2445,6 +2445,7 @@ class TestContentBrokenInternalReferenceRule:
 
     def test_missing_claude_path_variable_target_keeps_the_variable(self, temp_dir):
         skill = self._claude_plugin(temp_dir)
+        (temp_dir / "pipeline.md").write_text("# Other pipeline\n")
         content = (
             "---\nname: review\ndescription: Review code\n---\n\n"
             "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipline.md).\n"
@@ -3175,6 +3176,33 @@ class TestContentBrokenInternalReferenceAutofix:
         violations = rule.check(context)
         assert len(violations) == 1
         assert "did you mean" in violations[0].message
+
+    @pytest.mark.parametrize(
+        "target, expected",
+        [
+            ("../zeta/SKILL.md", "../../lib/zeta/SKILL.md"),
+            ("../missing/SKILL.md", None),
+            ("../other/SKILL.md", None),
+            ("docs/SKILL.md", "docs/resources/SKILL.md"),
+        ],
+    )
+    def test_repeated_basename_requires_directory_evidence(self, temp_dir, target, expected):
+        for folder in ("lib/zeta", "lib/other", "extra/other", "skills/user/docs/resources"):
+            path = temp_dir / folder
+            path.mkdir(parents=True)
+            (path / "SKILL.md").write_text("# Guide\n")
+        user = temp_dir / "skills/user/SKILL.md"
+        user.write_text(f"See [guide]({target}).\n")
+        context = RepositoryContext(temp_dir)
+        rule = ContentBrokenInternalReferenceRule()
+        [finding] = rule.check(context)
+        fixes = rule.fix(context, [finding])
+        if expected is None:
+            assert not finding.fixable
+            assert fixes == []
+        else:
+            [fix] = fixes
+            assert fix.fixed_content == f"See [guide]({expected}).\n"
 
     def test_fix_applies_suggestion(self, temp_dir):
         """Fix should replace broken link target with the suggestion."""

@@ -28,6 +28,11 @@ suggest-confidence: a plain `skillsaw fix` skips it, so run
 `skillsaw fix --suggest` to apply the suggested corrections, and review
 the result before committing.
 
+When several files share the suggested name, skillsaw prefers a match in
+the requested directory, then a single match below it, then a single
+match with the requested parent directory name. If the choice is still
+ambiguous, skillsaw reports the broken link and leaves it unchanged.
+
 Only repository-relative targets are checked. Anchors (`#...`) and any
 target carrying an RFC 3986 URI scheme — not just `http(s):` and
 `mailto:`, but also application links like `app://` or `vscode://` —
