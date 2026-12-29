@@ -34,9 +34,12 @@ must share at least one code span. This keeps `make lint` and `make test`
 separate. When both specify numbers, such as ports, the numbers must
 match too.
 
+`min-line-distance` applies to directives and approval gates. Its default
+of 4 skips nearby list items and phrases in a single wrapped sentence.
+
 An `extra-clusters` entry declares that its patterns *are* the policy, so
 any two lines that match one cluster are reported, whatever else the
-lines say.
+lines say or how close they are.
 
 Directives are compared line by line across sections within a file. All three
 default to **info**. Deciding whether two similar instructions are redundant
@@ -59,10 +62,12 @@ This differs from neighboring rules: `content-instruction-drift` compares whole 
 ```markdown
 ## Testing
 - Run `make test` before every push.
+- Run the integration suite in a clean checkout.
 
 ## Releases
 - Run `make test` before every push.
 - Ask before force-pushing to a shared branch.
+- Record the release commit in the changelog.
 
 ## Recovery
 - Get explicit approval before you force-push a shared branch.
@@ -97,7 +102,7 @@ rules:
     severity: warning            # default is info; raise it to fail a build
     similarity-threshold: 0.9    # (0-1]; higher = only near-verbatim repeats fire
     min-directive-words: 5       # ignore directives shorter than this
-    min-line-distance: 4         # don't compare directives closer than this
+    min-line-distance: 4         # skip closer directives and approval gates
     similarity-max-directives: 1500  # cap on directives entering pairwise comparison
     gate-action-overlap: 0.75    # (0-1]; higher = gates must share more of their action
     extra-clusters:              # project-specific restatement clusters

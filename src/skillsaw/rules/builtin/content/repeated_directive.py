@@ -221,9 +221,8 @@ class ContentRepeatedDirectiveRule(Rule):
             "type": "int",
             "default": _DEFAULT_MIN_DISTANCE,
             "description": (
-                "Minimum number of lines between two directives before they "
-                "are compared — neighboring similar bullets are usually "
-                "intentional parallel structure, not repetition"
+                "Minimum line distance for comparing directives and approval gates. "
+                "Custom policy clusters always compare matching lines"
             ),
         },
         "similarity-max-directives": {
@@ -649,7 +648,7 @@ class ContentRepeatedDirectiveRule(Rule):
         if not action:
             return None
         for other in earlier:
-            if not other.action:
+            if not other.action or match.body_line - other.body_line < self._min_distance:
                 continue
             # The shared words in "run git push" and "run git pull" do
             # not outweigh different commands or numeric identifiers.

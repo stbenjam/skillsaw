@@ -3548,13 +3548,27 @@ class TestContentRepeatedDirectiveRule:
         ],
     )
     def test_distinct_gate_targets(self, temp_dir, first, second):
-        (temp_dir / "CLAUDE.md").write_text(f"{first}\n\n{second}\n")
+        (temp_dir / "CLAUDE.md").write_text(f"{first}\n\n## Later\n\n{second}\n")
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            'Ask the user before removing a skill (see the rule\n"ask before deleting").\n',
+            "Terraform apply requires confirmation\nDestroy is blocked\nState changes require confirmation\n",
+        ],
+    )
+    def test_nearby_gate_phrases_do_not_restate_each_other(self, temp_dir, body):
+        (temp_dir / "CLAUDE.md").write_text(body)
+        context = RepositoryContext(temp_dir)
+        assert ContentRepeatedDirectiveRule().check(context) == []
+        close = ContentRepeatedDirectiveRule({"min-line-distance": 1})
+        assert len(close.check(context)) == 1
 
     def test_gate_limit_preserves_custom_clusters(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
             "Deploy only from main.\nShip exclusively from tags.\nDeploy only after testing.\n"
-            "1. Ask before opening port 443.\n2. Confirm before deploying.\n"
+            "1. Ask before opening port 443.\n\n2. Confirm before deploying.\n\n"
             "3. Wait for approval before opening port 443.\n"
         )
         config = {"extra-clusters": {"deploy-source": ["deploy only", "ship exclusively"]}}
@@ -3562,7 +3576,7 @@ class TestContentRepeatedDirectiveRule:
         assert sorted(v.line for v in ContentRepeatedDirectiveRule(config).check(context)) == [
             2,
             3,
-            6,
+            8,
         ]
         limited = ContentRepeatedDirectiveRule({**config, "similarity-max-directives": 2})
         assert sorted(v.line for v in limited.check(context)) == [2, 3]
@@ -3669,7 +3683,8 @@ class TestContentRepeatedDirectiveRule:
             "1. Show the migration plan. Wait for approval.\n"
             "2. Apply the migration.\n"
             "3. Run the smoke tests.\n"
-            "4. Show the rollout diff. Wait for approval.\n"
+            "4. Verify the service is healthy.\n"
+            "5. Show the rollout diff. Wait for approval.\n"
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 
