@@ -191,10 +191,18 @@ Nothing a copy reports on its own is dropped:
 - Once you fix the canonical file, its copies report the finding again until
   you regenerate them.
 
-Deduplication preserves per-copy fixes. A baseline records the preferred
-finding and covers its copies. Both `skillsaw lint` and `skillsaw badge`
-count mirrored content once when calculating the grade. Rules that skip
-generated files also recognize “Generated from … Do not edit” banners.
+`skillsaw baseline` records findings for each path. An unchanged finding
+on a copy stays accepted when you lint it alone or edit or remove the
+original. When you lint the whole repository, a new copy that repeats a
+baselined finding on the preferred path also stays quiet.
+
+Both `skillsaw lint` and `skillsaw badge` count mirrored text once in the
+grade's token total. Findings reported on each copy, such as broken links
+or budget overruns, all count toward the grade. Adding copies with these
+findings can lower the grade.
+
+Rules that skip generated files also recognize “Generated from … Do not
+edit” banners.
 
 To skip a generated tree entirely, list it under `exclude` in `.skillsaw.yaml`.
 That also turns off the checks unique to the copy.

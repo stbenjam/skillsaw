@@ -48,9 +48,13 @@ must share at least one code span. This keeps `make lint` and `make test`
 separate. When both specify numbers, such as ports, the numbers must
 match too.
 
+`min-line-distance` applies to directives and approval gates. By default,
+the rule skips pairs less than four lines apart. It compares lines 1 and 5
+even when they belong to the same wrapped sentence.
+
 An `extra-clusters` entry declares that its patterns *are* the policy, so
 any two lines that match one cluster are reported, whatever else the
-lines say.
+lines say or how close they are.
 
 Directives are compared line by line across sections within a file. All three
 default to **info**. Deciding whether two similar instructions are redundant
@@ -73,10 +77,12 @@ This differs from neighboring rules: `content-instruction-drift` compares whole 
 ```markdown
 ## Testing
 - Run `make test` before every push.
+- Run the integration suite in a clean checkout.
 
 ## Releases
 - Run `make test` before every push.
 - Ask before force-pushing to a shared branch.
+- Record the release commit in the changelog.
 
 ## Recovery
 - Get explicit approval before you force-push a shared branch.
@@ -111,7 +117,7 @@ rules:
     severity: warning            # default is info; raise it to fail a build
     similarity-threshold: 0.9    # (0-1]; higher = only near-verbatim repeats fire
     min-directive-words: 5       # ignore directives shorter than this
-    min-line-distance: 4         # don't compare directives closer than this
+    min-line-distance: 4         # skip closer directives and approval gates
     similarity-max-directives: 1500  # cap on directives entering pairwise comparison
     gate-action-overlap: 0.75    # (0-1]; higher = gates must share more of their action
     extra-clusters:              # project-specific restatement clusters
@@ -145,7 +151,7 @@ rules:
 |-----------|-------------|---------|
 | `similarity-threshold` | Similarity ratio (0-1] at or above which two directive lines in the same file are considered restatements; identical lines always fire | `0.85` |
 | `min-directive-words` | Minimum number of words a directive line must contain to participate in similarity comparison (phrase clusters are not length-limited) | `4` |
-| `min-line-distance` | Minimum number of lines between two directives before they are compared — neighboring similar bullets are usually intentional parallel structure, not repetition | `4` |
+| `min-line-distance` | Minimum line distance for comparing directives and approval gates. Custom policy clusters always compare matching lines | `4` |
 | `similarity-max-directives` | Maximum number of directives per file entering pairwise similarity comparison; directives beyond the cap are still checked for exact repeats (a linear scan) but skip the quadratic near-duplicate stage; the same cap bounds the approval gates per file compared against each other | `1500` |
 | `gate-action-overlap` | Share (0-1] of the shorter gated action's content words two approval gates must have in common to count as one gate stated twice. Higher values require closer wording | `0.5` |
 | `extra-clusters` | Additional phrase clusters keyed by cluster name, each a list of regex patterns that express the same policy; any two different lines matching one cluster are flagged as restatements, whatever else the lines say | `{}` |

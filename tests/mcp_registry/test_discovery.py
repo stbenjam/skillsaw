@@ -64,6 +64,19 @@ class TestMcpRegistryDetection:
             "tests/fixtures/stale-publish/package.json",
         ]
 
+    def test_same_name_at_another_version_is_not_attached(self, tmp_path):
+        repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
+        stale = repo / "tests/fixtures/stale-publish/package.json"
+        data = json.loads(stale.read_text(encoding="utf-8"))
+        data["version"] = "2.3.0"
+        stale.write_text(json.dumps(data), encoding="utf-8")
+
+        packages = RepositoryContext(repo).lint_tree.find(McpRegistryNpmPackageBlock)
+        assert {block.path for block in packages} == {
+            repo / "package.json",
+            repo / "npm/weather-mcp/package.json",
+        }
+
     def test_boundaries_enclosing_a_coordinate_match_are_attached(self, tmp_path):
         repo = copy_fixture("mcp-registry/fixture-manifests", tmp_path)
         stale = repo / "tests" / "fixtures" / "stale-publish"

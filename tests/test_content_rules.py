@@ -413,6 +413,12 @@ class TestContentSectionLengthRule:
         context = RepositoryContext(temp_dir)
         assert ContentSectionLengthRule().check(context) == []
 
+    def test_sparse_table_tail_does_not_count_as_prose(self, temp_dir):
+        header = "a|" * 265 + "\n" + "--|" * 265 + "\n"
+        body = header + "| Only the first column has a value in this row. |\n" * 300
+        (temp_dir / "CLAUDE.md").write_text(body)
+        assert ContentSectionLengthRule().check(RepositoryContext(temp_dir)) == []
+
     def test_long_prose_beside_table_still_reported(self, temp_dir):
         prose = [
             f"Before step {i}, confirm the staging deploy finished and the smoke tests passed."
@@ -2445,6 +2451,7 @@ class TestContentBrokenInternalReferenceRule:
 
     def test_missing_claude_path_variable_target_keeps_the_variable(self, temp_dir):
         skill = self._claude_plugin(temp_dir)
+        (temp_dir / "pipeline.md").write_text("# Other pipeline\n")
         content = (
             "---\nname: review\ndescription: Review code\n---\n\n"
             "Follow [the pipeline](${CLAUDE_SKILL_DIR}/pipline.md).\n"
@@ -3154,6 +3161,29 @@ class TestContentBrokenInternalReferenceAutofix:
             assert rule.fix(context, found) == []
             assert path.read_text() == "Read [the guide](docs/new-user-link.md).\n"
 
+    def test_repeated_link_suggestions_are_cached_per_check(self, temp_dir, monkeypatch):
+        for folder in ("alpha", "beta"):
+            (temp_dir / folder).mkdir()
+            (temp_dir / folder / "guide.md").write_text("# Guide\n")
+        (temp_dir / "CLAUDE.md").write_text("Read [guide](docs/guide.md).\n" * 3)
+        rule = ContentBrokenInternalReferenceRule()
+        calls = []
+        find = rule._find_similar
+
+        def counted(root, directory, target):
+            calls.append((directory, target))
+            return find(root, directory, target)
+
+        monkeypatch.setattr(rule, "_find_similar", counted)
+        found = rule.check(RepositoryContext(temp_dir))
+        assert len(found) == 3 and not any(v.fixable for v in found)
+        assert len(calls) == 1
+
+        (temp_dir / "beta" / "guide.md").unlink()
+        found = rule.check(RepositoryContext(temp_dir))
+        assert len(found) == 3 and all(v.fixable for v in found)
+        assert len(calls) == 2
+
     def test_suggests_similar_filename(self, temp_dir):
         """Broken link should suggest a similar existing file."""
         (temp_dir / "docs").mkdir()
@@ -3175,6 +3205,33 @@ class TestContentBrokenInternalReferenceAutofix:
         violations = rule.check(context)
         assert len(violations) == 1
         assert "did you mean" in violations[0].message
+
+    @pytest.mark.parametrize(
+        "target, expected",
+        [
+            ("../zeta/SKILL.md", "../../lib/zeta/SKILL.md"),
+            ("../missing/SKILL.md", None),
+            ("../other/SKILL.md", None),
+            ("docs/SKILL.md", "docs/resources/SKILL.md"),
+        ],
+    )
+    def test_repeated_basename_requires_directory_evidence(self, temp_dir, target, expected):
+        for folder in ("lib/zeta", "lib/other", "extra/other", "skills/user/docs/resources"):
+            path = temp_dir / folder
+            path.mkdir(parents=True)
+            (path / "SKILL.md").write_text("# Guide\n")
+        user = temp_dir / "skills/user/SKILL.md"
+        user.write_text(f"See [guide]({target}).\n")
+        context = RepositoryContext(temp_dir)
+        rule = ContentBrokenInternalReferenceRule()
+        [finding] = rule.check(context)
+        fixes = rule.fix(context, [finding])
+        if expected is None:
+            assert not finding.fixable
+            assert fixes == []
+        else:
+            [fix] = fixes
+            assert fix.fixed_content == f"See [guide]({expected}).\n"
 
     def test_fix_applies_suggestion(self, temp_dir):
         """Fix should replace broken link target with the suggestion."""
@@ -3548,13 +3605,27 @@ class TestContentRepeatedDirectiveRule:
         ],
     )
     def test_distinct_gate_targets(self, temp_dir, first, second):
-        (temp_dir / "CLAUDE.md").write_text(f"{first}\n\n{second}\n")
+        (temp_dir / "CLAUDE.md").write_text(f"{first}\n\n## Later\n\n{second}\n")
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            'Ask the user before removing a skill (see the rule\n"ask before deleting").\n',
+            "Terraform apply requires confirmation\nDestroy is blocked\nState changes require confirmation\n",
+        ],
+    )
+    def test_nearby_gate_phrases_do_not_restate_each_other(self, temp_dir, body):
+        (temp_dir / "CLAUDE.md").write_text(body)
+        context = RepositoryContext(temp_dir)
+        assert ContentRepeatedDirectiveRule().check(context) == []
+        close = ContentRepeatedDirectiveRule({"min-line-distance": 1})
+        assert len(close.check(context)) == 1
 
     def test_gate_limit_preserves_custom_clusters(self, temp_dir):
         (temp_dir / "CLAUDE.md").write_text(
             "Deploy only from main.\nShip exclusively from tags.\nDeploy only after testing.\n"
-            "1. Ask before opening port 443.\n2. Confirm before deploying.\n"
+            "1. Ask before opening port 443.\n\n2. Confirm before deploying.\n\n"
             "3. Wait for approval before opening port 443.\n"
         )
         config = {"extra-clusters": {"deploy-source": ["deploy only", "ship exclusively"]}}
@@ -3562,7 +3633,7 @@ class TestContentRepeatedDirectiveRule:
         assert sorted(v.line for v in ContentRepeatedDirectiveRule(config).check(context)) == [
             2,
             3,
-            6,
+            8,
         ]
         limited = ContentRepeatedDirectiveRule({**config, "similarity-max-directives": 2})
         assert sorted(v.line for v in limited.check(context)) == [2, 3]
@@ -3669,7 +3740,8 @@ class TestContentRepeatedDirectiveRule:
             "1. Show the migration plan. Wait for approval.\n"
             "2. Apply the migration.\n"
             "3. Run the smoke tests.\n"
-            "4. Show the rollout diff. Wait for approval.\n"
+            "4. Verify the service is healthy.\n"
+            "5. Show the rollout diff. Wait for approval.\n"
         )
         assert ContentRepeatedDirectiveRule().check(RepositoryContext(temp_dir)) == []
 

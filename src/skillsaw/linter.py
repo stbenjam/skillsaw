@@ -54,7 +54,7 @@ from .rule import (
 from .context import RepositoryContext
 from .config import LinterConfig
 from .generated import generator_copy_paths
-from .mirror_copies import drop_mirror_duplicates
+from .mirror_copies import mirror_duplicate_ids
 from .suppression import build_suppression_map_for_file, SuppressionMap
 from .utils import mkdir_parents_anchored, rename_path_anchored, write_text_preserving
 
@@ -1284,6 +1284,7 @@ class Linter:
         record_baseline: bool = True,
         *,
         preserve_symlink_fixability: bool = False,
+        include_mirrors: bool = False,
     ) -> List[RuleViolation]:
         """Filter violations by global excludes, per-rule excludes, and inline suppression.
 
@@ -1293,8 +1294,9 @@ class Linter:
         accounting with only the last rule's view of the baseline.
         ``preserve_symlink_fixability`` is private to proposal generation;
         fix() masks that metadata before returning it to callers.
-        Findings a mirrored copy repeats are dropped before baseline
-        subtraction, so a baselined original also covers its copies.
+        Identify repeats while the original is still visible, so its
+        baseline covers new copies. Match every path against the baseline
+        before hiding repeats, so entries for existing copies stay current.
         """
         kept: List[RuleViolation] = []
         symlink_status: Dict[Optional[Path], bool] = {}
@@ -1378,7 +1380,11 @@ class Linter:
             )
 
         kept = self._dedupe_source_editorial(kept)
-        kept = drop_mirror_duplicates(kept, self.context.root_path, self.context.resolve_path)
+        repeats = (
+            set()
+            if include_mirrors
+            else mirror_duplicate_ids(kept, self.context.root_path, self.context.resolve_path)
+        )
         if self._baseline is not None:
             from .baseline import filter_baselined_violations
 
@@ -1400,7 +1406,7 @@ class Linter:
                     len(stale),
                 )
 
-        return kept
+        return [v for v in kept if id(v) not in repeats] if repeats else kept
 
     @property
     def stale_baseline_entries(self) -> List["BaselineEntry"]:
@@ -1411,7 +1417,10 @@ class Linter:
         return self._baseline_suppressed_count
 
     def run(
-        self, progress: Optional[Callable[[int, int, str], None]] = None
+        self,
+        progress: Optional[Callable[[int, int, str], None]] = None,
+        *,
+        include_mirrors: bool = False,
     ) -> List[RuleViolation]:
         """
         Run all enabled rules
@@ -1420,6 +1429,7 @@ class Linter:
             progress: Optional callback invoked before each rule check with
                 ``(rule_number, total_rules, rule_id)`` — used by the CLI to
                 show interactive progress on long lints.
+            include_mirrors: Keep each copy when recording per-path baselines.
 
         Returns:
             List of all violations found
@@ -1449,7 +1459,7 @@ class Linter:
             violations.extend(self._lint_tree_error_violations())
             violations.extend(self._plugin_extension_error_violations())
 
-            return self._filter_violations(violations)
+            return self._filter_violations(violations, include_mirrors=include_mirrors)
 
     @staticmethod
     def _crash_violation(rule: Rule, exc: Exception, action: str = "check") -> RuleViolation:

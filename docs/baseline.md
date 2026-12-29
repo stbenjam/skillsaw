@@ -93,6 +93,9 @@ skillsaw lint --no-baseline
 
 ## Stale Entries
 
+[Mirrored copies](generators.md#mirrored-copies) have separate baseline
+entries even when lint reports a repeated finding only once.
+
 When you fix a baselined violation, its baseline entry becomes **stale**.
 Skillsaw reports stale entries so you know the baseline can be refreshed:
 

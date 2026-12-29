@@ -71,6 +71,7 @@ class ContentBrokenInternalReferenceRule(Rule):
         self._names_by_length: Dict[int, List[str]] = {}
         self._fuzzy_name_cache: Dict[str, Optional[str]] = {}
         self._variable_roots: Optional[Dict[str, Set[str]]] = None
+        suggestions: Dict[Tuple[Path, str], Optional[str]] = {}
         violations = []
         for cf in gather_all_content_blocks(context):
             if self._is_in_template_dir(cf.path):
@@ -148,7 +149,10 @@ class ContentBrokenInternalReferenceRule(Rule):
                     )
                     continue
                 if not safe_exists(resolved):
-                    suggestion = self._find_similar(root, link_dir, fs_path)
+                    key = (link_dir, fs_path)
+                    if key not in suggestions:
+                        suggestions[key] = self._find_similar(root, link_dir, fs_path)
+                    suggestion = suggestions[key]
                     msg = f"Broken internal link: [{link.text}]({target}) — target does not exist"
                     if suggestion:
                         # unquote: a reference-style definition's prefix
@@ -311,6 +315,21 @@ class ContentBrokenInternalReferenceRule(Rule):
             close = self._close_name(index, target_name)
             if close is not None:
                 candidates = index.get(close, [])
+        if len(candidates) > 1:
+            # A common basename like SKILL.md needs directory evidence.
+            # Never let filesystem traversal order decide which link to write.
+            parent = os.path.dirname(os.path.relpath(link_dir / target_path, root))
+            matches = [p for p in candidates if os.path.dirname(p) == parent]
+            if not matches:
+                matches = [p for p in candidates if p.startswith(parent + os.sep)]
+            if len(matches) != 1:
+                named = Path(target_path).parent.name
+                if named in ("", ".."):
+                    return None
+                matches = [p for p in candidates if os.path.basename(os.path.dirname(p)) == named]
+            if len(matches) != 1:
+                return None
+            candidates = matches
         if candidates:
             try:
                 rel = os.path.relpath(root / candidates[0], link_dir)

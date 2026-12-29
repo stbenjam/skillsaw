@@ -1563,6 +1563,17 @@ class TestMcpRegistryNpmNameRule:
         assert len(findings) == 1
         assert findings[0].file_path == package_path
 
+    def test_server_package_boundary_blocks_unrelated_fallback(self, tmp_path):
+        repo = copy_fixture("mcp-registry/root-server-nested-package", tmp_path)
+        docs = repo / "docs"
+        docs.mkdir()
+        (repo / "server.json").rename(docs / "server.json")
+        (docs / "package.json").write_text('{"name":"weather-docs","version":"1.0.0"}')
+
+        # The nested weather package lacks mcpName, but this publisher
+        # belongs to a different package and cannot establish ownership.
+        assert lint_rules(repo, NPM_NAME_RULE) == []
+
     def test_repository_subfolder_does_not_veto_unique_package_fallback(self, tmp_path):
         repo = copy_fixture("mcp-registry/root-server-nested-package", tmp_path)
         server_path, server = _load_server(repo)

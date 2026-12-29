@@ -9856,8 +9856,8 @@ class TestBaselineInfo:
         repo = copy_fixture(self.FIXTURE, tmp_path)
         original_run = Linter.run
 
-        def run_with_infrastructure(self):
-            return original_run(self) + [
+        def run_with_infrastructure(self, **kwargs):
+            return original_run(self, **kwargs) + [
                 RuleViolation(rule_id=rule_id, severity=severity, message="Synthetic notice")
                 for rule_id, severity in [
                     ("repository-path-error", Severity.ERROR),
@@ -14518,6 +14518,19 @@ class TestMirrorCopies:
         after = summary(run_lint(repo, "--rule", "content-weak-language"))["grade"]
         assert before == after
 
+    def test_excluding_the_original_keeps_the_copy_finding(self, tmp_path):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        config = repo / ".skillsaw.yaml"
+        config.write_text(
+            'version: "99.0.0"\nrules:\n  content-weak-language:\n    exclude: [".agents/**"]\n'
+        )
+        result = run_lint(repo, "--rule", "content-weak-language", config=config)
+        assert (
+            "content-weak-language",
+            ".claude/skills/release-notes/SKILL.md",
+            13,
+        ) in self._found(result)
+
     def test_mirrored_findings_report_on_the_original_only(self, tmp_path):
         repo = copy_fixture(self.FIXTURE, tmp_path)
         assert self._found(run_lint(repo)) == [
@@ -14550,11 +14563,52 @@ class TestMirrorCopies:
         assert {p: p.read_text() for p in (source, copy)} == after
         assert "content-unlinked-internal-reference" not in by_rule(run_lint(repo))
 
-    def test_baseline_of_the_original_covers_its_copies(self, tmp_path):
+    @pytest.mark.parametrize(
+        "change",
+        [
+            "none",
+            "edit-source",
+            "edit-copy",
+            "delete-source",
+            "delete-copy",
+            "copy-only",
+            "add-copy",
+        ],
+    )
+    def test_baseline_tracks_mirrors_independently(self, tmp_path, change):
+        repo = copy_fixture(self.FIXTURE, tmp_path)
+        source = repo / ".agents/skills/release-notes/SKILL.md"
+        copy = repo / ".claude/skills/release-notes/SKILL.md"
+        content = copy.read_text()
+        if change == "add-copy":
+            copy.unlink()
+        result = run_cli(["baseline", str(repo)])
+        assert result.returncode == 0, result.stderr
+
+        if change == "add-copy":
+            copy.write_text(content)
+        elif change.startswith("edit-"):
+            path = source if change == "edit-source" else copy
+            path.write_text(path.read_text() + "\nUpdate the index.\n")
+        elif change == "delete-source":
+            source.unlink()
+        elif change == "delete-copy":
+            copy.unlink()
+        target = copy if change == "copy-only" else repo
+        lint = run_lint(target, "--strict", fmt=None)
+        assert lint["rc"] == 0, lint["stdout"]
+        if change == "none":
+            assert "stale" not in lint["stdout"]
+
+    def test_changed_mirrored_warning_still_fails_once(self, tmp_path):
         repo = copy_fixture(self.FIXTURE, tmp_path)
         result = run_cli(["baseline", str(repo)])
         assert result.returncode == 0, result.stderr
-        # The baseline records the original's warning only. Mirror findings
-        # are dropped before baseline subtraction, so the copy's repeat must
-        # not resurface as new once the original's finding is baselined.
-        assert "content-description-routing" not in by_rule(run_lint(repo))
+        for tool in (".claude", ".agents"):
+            path = repo / tool / "skills/release-notes/SKILL.md"
+            path.write_text(
+                path.read_text().replace("Draft release notes", "Draft detailed release notes")
+            )
+        lint = run_lint(repo, "--strict")
+        assert lint["rc"] == 1
+        assert len(by_rule(lint)["content-description-routing"]) == 1

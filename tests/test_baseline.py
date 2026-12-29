@@ -281,7 +281,7 @@ def test_baseline_command_preserves_existing_file_after_tree_failure(
     original = '{"existing": "baseline"}\n'
     baseline_path.write_text(original, encoding="utf-8")
 
-    def run_with_tree_failure(self):
+    def run_with_tree_failure(self, **kwargs):
         self.context.lint_tree_errors.append("Failed to build repository lint tree: test")
         return []
 
